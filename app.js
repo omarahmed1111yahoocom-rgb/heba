@@ -1,4 +1,4 @@
-/* Heba 💕 — water, meals & prayers, with love */
+/* Heba 💕 — water, meals, prayers & vitamins, with love */
 "use strict";
 
 const API = "https://jnxwejzqcecwemmdihuw.supabase.co/functions/v1/heba";
@@ -6,6 +6,7 @@ const VAPID_PUBLIC = "BD8S-Rb1xrQ6RuEd7k1TKqhpldexJklVsDMLfujs30xW3D9qqlBWbI7EXz
 const NICKS = ["honey pie", "sweetie", "bobo", "banoty", "my daughter", "bunny", "ktkota", "batbota"];
 const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const PRAYER_EMOJI = { Fajr: "🌅", Dhuhr: "☀️", Asr: "🌤️", Maghrib: "🌇", Isha: "🌙" };
+const SIP_ML = 100;
 const METHOD_LABELS = {
   Egyptian: "Egypt (Egyptian Authority)",
   Dubai: "UAE (Dubai)",
@@ -42,6 +43,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -58,10 +60,29 @@ function b64uToU8(s) {
   while (s.length % 4) s += "=";
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }
+function fmtMl(ml) {
+  ml = Math.round(ml);
+  if (ml < 1000) return `${ml} ml`;
+  return `${(ml / 1000).toFixed(2).replace(/\.?0+$/, "")} L`;
+}
+function fmtBottleCount(n) { // 2.5 -> "2½"
+  const q = Math.round(n * 4) / 4, whole = Math.floor(q);
+  const frac = { 0: "", 0.25: "¼", 0.5: "½", 0.75: "¾" }[q - whole] || "";
+  return `${whole || (frac ? "" : "0")}${frac}`;
+}
+function addDays(day, n) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+function dayLabel(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
 
 const deviceId = store.get("heba.device", null) || uuid();
 store.set("heba.device", deviceId);
 let S = store.get("heba.state", null); // last state from the server
+if (S && (!S.log || typeof S.log.water_ml !== "number")) S = null; // ignore state saved by the older version
 let nick = pick(NICKS);
 let tab = "today";
 let pending = 0;
@@ -75,6 +96,10 @@ function timeFmt(iso) {
   try {
     return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: (S && S.tz) || tz }).format(new Date(iso));
   } catch { return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+}
+function hhmmFmt(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
 // ---------- sounds ----------
@@ -198,16 +223,22 @@ async function log(what, extra = {}) {
   if (!S) return;
   const before = JSON.parse(JSON.stringify(S.log));
   const L = S.log;
-  if (what === "water") { L.water++; play("water"); }
-  if (what === "unwater") { L.water = Math.max(0, L.water - 1); play("pop"); }
+  const goal = S.settings.waterGoalMl;
+  const hadBefore = L.water_ml;
+  if (what === "water") { L.water_ml += extra.ml; L.drinks.push({ at: new Date().toISOString(), ml: extra.ml }); play("water"); }
+  if (what === "unwater") { const d = L.drinks.pop(); if (d) L.water_ml = Math.max(0, L.water_ml - d.ml); play("pop"); }
   if (what === "meal") { L.meals.push(new Date().toISOString()); play("meal"); }
   if (what === "unmeal") { L.meals.pop(); play("pop"); }
   if (what === "prayer") {
     if (extra.done === false) { delete L.prayers[extra.prayer]; play("pop"); }
     else { L.prayers[extra.prayer] = new Date().toISOString(); play("prayer"); }
   }
+  if (what === "med") {
+    if (extra.done === false) { delete L.meds[extra.name]; play("pop"); }
+    else { L.meds[extra.name] = new Date().toISOString(); play("meal"); }
+  }
   render({ splash: what === "water" });
-  celebrate(what, extra);
+  celebrate(what, extra, hadBefore, goal);
   try {
     await api({ action: "log", what, ...extra });
     render();
@@ -219,12 +250,15 @@ async function log(what, extra = {}) {
   }
 }
 
-function celebrate(what, extra) {
-  const L = S.log, goal = S.settings.waterGoal;
+function celebrate(what, extra, hadBefore, goal) {
+  const L = S.log;
   if (what === "water") {
-    if (L.water === goal) { hearts(["💧", "💦", "💖", "🎉", "✨"], 22); toast(`Goal reached, ${nick}! 🎉💧 So proud of you`, 3500); }
-    else if (L.water < goal) toast(pick([`Good job, ${nick}! 💧`, `Sip sip hooray 🎉`, `${goal - L.water} more to go 💪`, `Yaaay ${nick} 💙`, "Hydrated queen 👑💧"]), 1800);
-    else toast(pick(["Extra hydrated 🐳", `Wow ${nick} 💧✨`]), 1600);
+    if (hadBefore < goal && L.water_ml >= goal) {
+      hearts(["💧", "💦", "💖", "🎉", "✨"], 22);
+      toast(`${fmtMl(goal)} done, ${nick}! 🎉💧 So proud of you`, 3500);
+    } else if (L.water_ml < goal) {
+      toast(pick([`Good job, ${nick}! 💧`, "Sip sip hooray 🎉", `${fmtMl(goal - L.water_ml)} to go 💪`, `Yaaay ${nick} 💙`, "Hydrated queen 👑💧"]), 1800);
+    } else toast(pick(["Extra hydrated 🐳", `Wow ${nick} 💧✨`]), 1600);
   }
   if (what === "meal") toast(pick([`Yummy! Good girl, ${nick} 😋`, "Bon appétit 🍓", `Eating well, ${nick} 🥰`, "Tummy happy, me happy 💕"]), 2000);
   if (what === "prayer" && extra.done !== false) {
@@ -232,6 +266,59 @@ function celebrate(what, extra) {
     if (done === 5) { hearts(["🤍", "🤲", "✨", "🌙", "💖"], 20); toast(`All 5 prayers done, mashallah ${nick} 🤍`, 3500); }
     else toast(pick([`May Allah accept it, ${nick} 🤍`, "Mashallah 🤲", `Taqabbal Allah, ${nick} 🌸`]), 2000);
   }
+  if (what === "med" && extra.done !== false) toast(pick([`Healthy ${nick} 💪💊`, `Good girl, ${nick} 💊✨`, "Vitamins: done ✅"]), 2000);
+}
+
+// ---------- drawings ----------
+function bottleSVG(frac, bottles) {
+  const f = clamp(frac, 0, 1);
+  const top = 30, h = 116; // inside of the bottle body
+  const y = top + (1 - f) * h;
+  let ticks = "";
+  for (let k = 1; k < bottles && bottles <= 12; k++) {
+    const ty = top + h * (1 - k / bottles);
+    ticks += `<line x1="70" x2="80" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#a98bff" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>`;
+  }
+  const body = "M14 46 Q14 30 30 30 H70 Q86 30 86 46 V132 Q86 148 70 148 H30 Q14 148 14 132 Z";
+  return `
+  <svg viewBox="0 0 100 152" aria-hidden="true">
+    <defs>
+      <clipPath id="bclip"><path d="${body}"/></clipPath>
+      <linearGradient id="wgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#4f97f2"/></linearGradient>
+    </defs>
+    <rect x="33" y="3" width="34" height="18" rx="7" fill="#ff8fb4"/>
+    <rect x="40" y="0" width="20" height="6" rx="3" fill="#ff8fb4"/>
+    <rect x="27" y="19" width="46" height="13" rx="5" fill="#ffc3d7"/>
+    <path d="${body}" fill="#f3f9ff"/>
+    <g clip-path="url(#bclip)">
+      <g class="level" style="transform: translateY(${y.toFixed(1)}px)">
+        <g class="wave">
+          <path d="M0 4 Q12.5 -2 25 4 T50 4 T75 4 T100 4 T125 4 T150 4 V160 H0 Z" fill="url(#wgrad)" opacity=".55"/>
+          <path d="M0 6 Q12.5 12 25 6 T50 6 T75 6 T100 6 T125 6 T150 6 V160 H0 Z" fill="url(#wgrad)"/>
+        </g>
+      </g>
+    </g>
+    ${ticks}
+    <path d="${body}" fill="none" stroke="#cfe6ff" stroke-width="4" stroke-linejoin="round"/>
+    <circle cx="40" cy="92" r="4" fill="#3a2e4f"/><circle cx="60" cy="92" r="4" fill="#3a2e4f"/>
+    <circle cx="41.4" cy="90.6" r="1.4" fill="#fff"/><circle cx="61.4" cy="90.6" r="1.4" fill="#fff"/>
+    <ellipse cx="32" cy="101" rx="5" ry="3" fill="#ff9ec0" opacity=".85"/><ellipse cx="68" cy="101" rx="5" ry="3" fill="#ff9ec0" opacity=".85"/>
+    <path d="M45 100 Q50 ${f >= 1 ? 107 : 104} 55 100" fill="none" stroke="#3a2e4f" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M22 46 V96" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>
+  </svg>`;
+}
+
+function btnBottle(frac) { return `<span class="e">${miniBottle(frac, "b" + Math.round(frac * 100) + Math.random().toString(36).slice(2, 6))}</span>`; }
+function miniBottle(frac, i) {
+  const f = clamp(frac, 0, 1);
+  const y = 9 + (1 - f) * 22;
+  return `<svg viewBox="0 0 20 32" aria-hidden="true">
+    <clipPath id="mb${i}"><rect x="2" y="8" width="16" height="23" rx="5"/></clipPath>
+    <rect x="6" y="1" width="8" height="5" rx="2" fill="${f > 0 ? "#ff8fb4" : "#e8e0f3"}"/>
+    <rect x="2" y="8" width="16" height="23" rx="5" fill="#eef4fb"/>
+    <rect x="0" y="${y.toFixed(1)}" width="20" height="32" fill="#5aa9f5" clip-path="url(#mb${i})"/>
+    <rect x="2" y="8" width="16" height="23" rx="5" fill="none" stroke="#cfe0f5" stroke-width="1.5"/>
+  </svg>`;
 }
 
 // ---------- views ----------
@@ -241,33 +328,6 @@ function greeting() {
   if (h >= 12 && h < 17) return "Good afternoon 🌼";
   if (h >= 17 && h < 21) return "Good evening 🌇";
   return "Hey night owl 🌙";
-}
-
-function glassSVG(frac) {
-  const f = Math.max(0, Math.min(1, frac));
-  const y = 12 + (1 - f) * 112; // water surface
-  return `
-  <svg viewBox="0 0 100 132" aria-hidden="true">
-    <defs>
-      <clipPath id="gclip"><path d="M14 8 H86 L78 120 Q77 128 69 128 H31 Q23 128 22 120 Z"/></clipPath>
-      <linearGradient id="wgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#4f97f2"/></linearGradient>
-    </defs>
-    <path d="M14 8 H86 L78 120 Q77 128 69 128 H31 Q23 128 22 120 Z" fill="#f3f9ff"/>
-    <g clip-path="url(#gclip)">
-      <g class="level" style="transform: translateY(${y.toFixed(1)}px)">
-        <g class="wave">
-          <path d="M0 4 Q12.5 -2 25 4 T50 4 T75 4 T100 4 T125 4 T150 4 V140 H0 Z" fill="url(#wgrad)" opacity=".55"/>
-          <path d="M0 6 Q12.5 12 25 6 T50 6 T75 6 T100 6 T125 6 T150 6 V140 H0 Z" fill="url(#wgrad)"/>
-        </g>
-      </g>
-    </g>
-    <path d="M14 8 H86 L78 120 Q77 128 69 128 H31 Q23 128 22 120 Z" fill="none" stroke="#cfe6ff" stroke-width="4" stroke-linejoin="round"/>
-    <circle cx="40" cy="78" r="4" fill="#3a2e4f"/><circle cx="60" cy="78" r="4" fill="#3a2e4f"/>
-    <circle cx="41.4" cy="76.6" r="1.4" fill="#fff"/><circle cx="61.4" cy="76.6" r="1.4" fill="#fff"/>
-    <ellipse cx="33" cy="87" rx="5" ry="3" fill="#ff9ec0" opacity=".8"/><ellipse cx="67" cy="87" rx="5" ry="3" fill="#ff9ec0" opacity=".8"/>
-    <path d="M45 86 Q50 ${f >= 1 ? 93 : 90} 55 86" fill="none" stroke="#3a2e4f" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="M24 20 L27 60" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/>
-  </svg>`;
 }
 
 function nextPrayer() {
@@ -285,31 +345,101 @@ function untilText(ms) {
   return r ? `in ${h}h ${r}m` : `in ${h}h`;
 }
 
-function viewToday() {
-  const L = S.log, set = S.settings, goal = set.waterGoal;
-  const drops = Array.from({ length: Math.max(goal, L.water) }, (_, i) => `<span class="${i < L.water ? "on" : "off"}">💧</span>`).join("");
-  const meals = L.meals.length
-    ? `${"🍽️".repeat(Math.min(L.meals.length, 6))}${L.meals.length > 6 ? ` <small>+${L.meals.length - 6}</small>` : ""}`
-    : `<span class="none">Nothing yet today 🥺</span>`;
-  const chips = L.meals.map((m) => `<span class="chip">${timeFmt(m)}</span>`).join("");
+function waterPill() {
+  const L = S.log, goal = S.settings.waterGoalMl;
+  if (L.water_ml >= goal) return `<span class="pill done">Goal reached 🎉</span>`;
+  const behind = (S.waterExpected || 0) - L.water_ml;
+  if (behind <= 100) return `<span class="pill ok">On track ✨</span>`;
+  return `<span class="pill behind">${fmtMl(Math.round(behind / 50) * 50)} behind 🥺</span>`;
+}
+
+function waterCard() {
+  const L = S.log, set = S.settings, goal = set.waterGoalMl, bottle = set.bottleMl;
+  const bottles = Math.max(1, Math.round(goal / bottle * 4) / 4);
+  const nMini = Math.ceil(Math.max(goal, L.water_ml) / bottle);
+  const minis = Array.from({ length: Math.min(nMini, 12) }, (_, i) => miniBottle((L.water_ml - i * bottle) / bottle, i)).join("");
+  const last = L.drinks[L.drinks.length - 1];
+  const half = Math.round(bottle / 2);
+  return `
+  <section class="card">
+    <div class="card-head"><h2>💧 Water</h2>${waterPill()}</div>
+    <div class="water-row">
+      <div class="glass" id="glass">${bottleSVG(L.water_ml / goal, bottles)}</div>
+      <div class="water-info">
+        <div class="amount">${fmtMl(L.water_ml)}<small> / ${fmtMl(goal)}</small></div>
+        <div class="count-label">${fmtBottleCount(L.water_ml / bottle)} of ${fmtBottleCount(goal / bottle)} bottles (${fmtMl(bottle)} each)</div>
+        <div class="minis">${minis}</div>
+      </div>
+    </div>
+    <div class="water-btns">
+      <button class="wbtn" data-act="water" data-ml="${SIP_ML}"><span class="e">💧</span>A few sips<small>${fmtMl(SIP_ML)}</small></button>
+      <button class="wbtn" data-act="water" data-ml="${half}">${btnBottle(0.5)}½ bottle<small>${fmtMl(half)}</small></button>
+      <button class="wbtn main" data-act="water" data-ml="${bottle}">${btnBottle(1)}Full bottle<small>${fmtMl(bottle)}</small></button>
+    </div>
+    <div class="undo-row">
+      <span class="muted tiny">${last ? `Last: ${fmtMl(last.ml)} at ${timeFmt(last.at)}` : "Tap what you just drank 💙"}</span>
+      ${last ? `<button class="undo-link" data-act="unwater">Undo ↩︎</button>` : ""}
+    </div>
+  </section>`;
+}
+
+function medsCard() {
+  const set = S.settings;
+  if (!set.medsOn || !set.meds.length) return "";
+  const rows = set.meds.map((m) => {
+    const done = !!S.log.meds[m.name];
+    return `<button class="med ${done ? "done" : ""}" data-act="med" data-name="${esc(m.name)}" aria-pressed="${done}">
+      <span class="p-emoji">💊</span><span class="p-name">${esc(m.name)}</span>
+      <span class="p-time">${done ? `taken ${timeFmt(S.log.meds[m.name])}` : hhmmFmt(m.time)}</span><span class="p-check">✓</span></button>`;
+  }).join("");
+  return `<section class="card"><div class="card-head"><h2>💊 Take care</h2></div>${rows}</section>`;
+}
+
+function prayerCard() {
+  const L = S.log, now = Date.now();
+  const paused = S.prayersPaused;
   const np = nextPrayer();
-  const now = Date.now();
   const prayed = PRAYERS.filter((p) => L.prayers[p]).length;
   const rows = PRAYERS.map((p) => {
     const t = Date.parse(S.prayerTimes[p]);
     const done = !!L.prayers[p];
-    const cls = ["prayer", done && "done", !np.tomorrow && np.p === p && "next", t > now && !done && "future"].filter(Boolean).join(" ");
+    if (paused && !done) {
+      return `<div class="prayer paused"><span class="p-emoji">${PRAYER_EMOJI[p]}</span><span class="p-name">${p}</span>
+        <span class="p-time">${timeFmt(S.prayerTimes[p])}</span><span class="p-check"></span></div>`;
+    }
+    const cls = ["prayer", done && "done", !paused && !np.tomorrow && np.p === p && "next", t > now && !done && "future"].filter(Boolean).join(" ");
     return `<button class="${cls}" data-act="prayer" data-p="${p}" aria-pressed="${done}">
       <span class="p-emoji">${PRAYER_EMOJI[p]}</span><span class="p-name">${p}</span>
       <span class="p-time">${timeFmt(S.prayerTimes[p])}</span><span class="p-check">✓</span></button>`;
   }).join("");
+  const pauseBox = paused
+    ? `<div class="pause-box"><b>Taking a little break 🌸</b><span class="muted">Prayer reminders are paused until ${dayLabel(S.settings.prayerPauseUntil)}. They'll come back by themselves.</span>
+        <button class="soft-link" data-act="resume">Turn them back on now</button></div>`
+    : "";
+  return `
+  <section class="card">
+    <div class="card-head"><h2>🤲 Prayers</h2>${paused ? `<span class="pill">Paused 🌸</span>` : `<span class="pill" id="nextPill">${np.p} ${untilText(np.t - now)}</span>`}</div>
+    ${pauseBox}
+    <div class="prayers">${rows}</div>
+    ${!paused && prayed === 5 ? `<div class="all-done">All 5 done today, mashallah 🤍</div>` : ""}
+    <div class="muted tiny" style="margin-top:10px;text-align:center">Times for ${esc(S.place)}${paused ? "" : " · tap a prayer to mark it"}</div>
+    ${!paused && S.settings.prayersOn ? `<button class="soft-link" data-act="pauseSheet">Taking a break? Pause reminders 🌸</button>` : ""}
+  </section>`;
+}
+
+function viewToday() {
+  const L = S.log;
+  const meals = L.meals.length
+    ? `${"🍽️".repeat(Math.min(L.meals.length, 6))}${L.meals.length > 6 ? ` <small>+${L.meals.length - 6}</small>` : ""}`
+    : `<span class="none">Nothing yet today 🥺</span>`;
+  const chips = L.meals.map((m) => `<span class="chip">${timeFmt(m)}</span>`).join("");
 
   let banner = "";
   if (!S.subscribed || (pushSupported && Notification.permission !== "granted")) {
     if (isIOS && !isStandalone) {
       banner = `<div class="banner"><div class="b-emoji">🏠</div><div class="b-text"><b>Add me to your home screen</b>so I can send you reminders</div><button class="small-btn" data-act="showInstall">How?</button></div>`;
     } else if (pushSupported) {
-      banner = `<div class="banner"><div class="b-emoji">🔔</div><div class="b-text"><b>Turn on my reminders</b>for water, food and prayers</div><button class="small-btn" data-act="enable">Turn on</button></div>`;
+      banner = `<div class="banner"><div class="b-emoji">🔔</div><div class="b-text"><b>Turn on my reminders</b>for water, food, prayers and vitamins</div><button class="small-btn" data-act="enable">Turn on</button></div>`;
     }
   }
 
@@ -320,22 +450,7 @@ function viewToday() {
     <div class="date">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
   </header>
   ${banner}
-  <section class="card">
-    <div class="card-head"><h2>💧 Water</h2><span class="pill">${L.water >= goal ? "Goal reached 🎉" : `${goal - L.water} to go`}</span></div>
-    <div class="water-row">
-      <div class="glass" id="glass">${glassSVG(L.water / goal)}</div>
-      <div class="water-info">
-        <div class="count">${L.water}<small> / ${goal}</small></div>
-        <div class="count-label">glasses today</div>
-        <div class="drops">${drops}</div>
-      </div>
-    </div>
-    <div class="row-btns">
-      <button class="big-btn blue" data-act="water">I drank a glass 💧</button>
-      <button class="undo" data-act="unwater" aria-label="Undo one glass">−</button>
-    </div>
-  </section>
-
+  ${waterCard()}
   <section class="card">
     <div class="card-head"><h2>🍽️ Meals</h2><span class="pill">${L.meals.length} today</span></div>
     <div class="plates">${meals}</div>
@@ -345,18 +460,13 @@ function viewToday() {
       <button class="undo" data-act="unmeal" aria-label="Undo last meal">−</button>
     </div>
   </section>
-
-  <section class="card">
-    <div class="card-head"><h2>🤲 Prayers</h2><span class="pill" id="nextPill">${np.p} ${untilText(np.t - now)}</span></div>
-    <div class="prayers">${rows}</div>
-    ${prayed === 5 ? `<div class="all-done">All 5 done today, mashallah 🤍</div>` : ""}
-    <div class="muted tiny" style="margin-top:10px;text-align:center">Times for ${esc(S.place)} · tap a prayer to mark it</div>
-  </section>
+  ${medsCard()}
+  ${prayerCard()}
   <p class="love">${esc(pick(LOVE).replace("{n}", nick))}</p>`;
 }
 
 function viewHistory() {
-  const goal = S.settings.waterGoal;
+  const goal = S.settings.waterGoalMl;
   const byDay = Object.fromEntries((S.history || []).map((h) => [h.day, h]));
   const days = [];
   const [y, m, d] = S.today.split("-").map(Number);
@@ -364,23 +474,25 @@ function viewHistory() {
     const dt = new Date(Date.UTC(y, m - 1, d - i));
     const key = dt.toISOString().slice(0, 10);
     const h = key === S.today
-      ? { water: S.log.water, meals: S.log.meals.length, prayers: PRAYERS.filter((p) => S.log.prayers[p]).length }
-      : byDay[key] || { water: 0, meals: 0, prayers: 0 };
+      ? { water_ml: S.log.water_ml, meals: S.log.meals.length, prayers: PRAYERS.filter((p) => S.log.prayers[p]).length }
+      : byDay[key] || { water_ml: 0, meals: 0, prayers: 0 };
     const name = i === 0 ? "Today" : i === 1 ? "Yesterday" : dt.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-    days.push({ key, name, ...h });
+    days.push({ key, name, ...h, water_ml: h.water_ml || 0 });
   }
   let streak = 0;
-  for (const dd of days.slice(1)) { if (dd.water >= goal) streak++; else break; }
-  if (days[0].water >= goal) streak++;
+  for (const dd of days.slice(1)) { if (dd.water_ml >= goal) streak++; else break; }
+  if (days[0].water_ml >= goal) streak++;
+  const weekMl = days.reduce((a, dd) => a + dd.water_ml, 0);
   const rows = days.map((dd) => `
     <div class="day-row">
       <div class="day-name">${dd.name}</div>
-      <div class="day-stats"><span>💧 ${dd.water}/${goal}</span><span>🍽️ ${dd.meals}</span><span>🤲 ${dd.prayers}/5</span></div>
-      <div class="bar"><i style="width:${Math.min(100, (dd.water / goal) * 100).toFixed(0)}%"></i></div>
+      <div class="day-stats"><span>💧 ${fmtMl(dd.water_ml)}</span><span>🍽️ ${dd.meals}</span><span>🤲 ${dd.prayers ? `${dd.prayers}/5` : "–"}</span></div>
+      <div class="bar"><i style="width:${Math.min(100, (dd.water_ml / goal) * 100).toFixed(0)}%"></i></div>
     </div>`).join("");
   return `
   <header class="hello"><div class="when">Your week</div><h1>Look at you, <span class="nick">${esc(nick)}</span> 🥰</h1></header>
-  ${streak >= 2 ? `<div class="card streak">🔥 ${streak} days in a row of reaching your water goal!</div>` : ""}
+  ${streak >= 2 ? `<div class="card streak">🔥 ${streak} days in a row of reaching ${fmtMl(goal)}!</div>` : ""}
+  <div class="card streak">💧 ${fmtMl(weekMl)} this week · that's ${fmtBottleCount(weekMl / S.settings.bottleMl)} bottles!</div>
   <section class="card">${rows}</section>`;
 }
 
@@ -401,6 +513,14 @@ function viewSettings() {
   const cityOpts = [`<option value="">${esc(S.place)} ✓</option>`, `<option value="__gps">📍 Use my exact location</option>`]
     .concat(CITIES.filter((c) => c[0] !== S.place).map((c) => `<option value="${esc(c[0])}">${esc(c[0])}</option>`)).join("");
   const everyOpts = [60, 90, 120, 150, 180, 240].map((v) => `<option value="${v}" ${v === s.waterEvery ? "selected" : ""}>${v % 60 ? `${v / 60} hours` : `${v / 60} hour${v > 60 ? "s" : ""}`}</option>`).join("");
+  const bottleOpts = [330, 350, 400, 500, 600, 700, 750, 1000, 1200].concat(s.bottleMl).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b)
+    .map((v) => `<option value="${v}" ${v === s.bottleMl ? "selected" : ""}>${fmtMl(v)}</option>`).join("");
+  const medRows = s.meds.map((m, i) => `
+    <div class="med-row">
+      <input type="text" value="${esc(m.name)}" maxlength="30" data-med="name" data-idx="${i}" aria-label="Name">
+      <input type="time" value="${m.time}" data-med="time" data-idx="${i}" aria-label="Time">
+      <button class="x-btn" data-act="medDel" data-idx="${i}" aria-label="Remove">✕</button>
+    </div>`).join("");
 
   return `
   <header class="hello"><div class="when">Settings</div><h1>Just how you like it ✨</h1></header>
@@ -419,9 +539,10 @@ function viewSettings() {
 
   <section class="card">
     <div class="card-head"><h2>💧 Water</h2></div>
-    ${sw("waterOn", "Water reminders")}
-    <div class="set-row"><label>Daily goal<span class="hint">glasses</span></label>
-      <div class="stepper"><button data-act="goal" data-d="-1">−</button><b>${s.waterGoal}</b><button data-act="goal" data-d="1">+</button></div></div>
+    ${sw("waterOn", "Water reminders", "they stop once you reach your goal")}
+    <div class="set-row"><label>Daily goal<span class="hint">${fmtBottleCount(s.waterGoalMl / s.bottleMl)} bottles</span></label>
+      <div class="stepper"><button data-act="goal" data-d="-250">−</button><b class="wide">${fmtMl(s.waterGoalMl)}</b><button data-act="goal" data-d="250">+</button></div></div>
+    <div class="set-row"><label>My bottle holds</label><select data-set="bottleMl">${bottleOpts}</select></div>
     <div class="set-row"><label>Remind me every</label><select data-set="waterEvery">${everyOpts}</select></div>
     ${timeRow("wake", "I wake up at ☀️", s.wake)}
     ${timeRow("sleep", "I go to sleep at 🌙", s.sleep)}
@@ -434,10 +555,19 @@ function viewSettings() {
   </section>
 
   <section class="card">
+    <div class="card-head"><h2>💊 Vitamins & medicine</h2></div>
+    ${sw("medsOn", "Daily reminders", "plus one check-in an hour later if you forget")}
+    ${medRows}
+    ${s.meds.length < 3 ? `<button class="set-btn" data-act="medAdd">+ Add another</button>` : ""}
+  </section>
+
+  <section class="card">
     <div class="card-head"><h2>🤲 Prayers</h2></div>
     ${sw("prayersOn", "Prayer time reminders")}
     ${sw("fajrOn", "Wake me up for Fajr 🌅")}
     ${sw("prayerNudge", "Check on me if I forget", "45 min later, only if you didn't mark it")}
+    <div class="set-row"><label>Pause reminders<span class="hint">${S.prayersPaused ? `paused until ${dayLabel(s.prayerPauseUntil)}` : "for days you're taking a break 🌸"}</span></label>
+      ${S.prayersPaused ? `<button class="small-btn" data-act="resume">Resume</button>` : `<button class="small-btn" data-act="pauseSheet">Pause</button>`}</div>
     <div class="set-row"><label>City</label><select data-act="city">${cityOpts}</select></div>
     <div class="set-row"><label>Calculation</label><select data-set="method">${methods}</select></div>
   </section>
@@ -472,19 +602,49 @@ function saveSettings(patch, immediate = false) {
     const body = { action: "settings", ...pendingSettings, settings: pendingSettings.settings };
     pendingSettings = {};
     try { await api(body); toast("Saved 💕", 1200); } catch { toast("Couldn't save, check your internet 🥺"); }
-    if (tab === "settings") render();
+    const focused = document.activeElement;
+    if (tab === "settings" && !(focused && focused.tagName === "INPUT" && focused.type === "text")) render();
+    else if (tab === "today") render();
   };
   if (immediate) go(); else saveTimer = setTimeout(go, 700);
 }
-function patchSettings(p) {
+function patchSettings(p, immediate = false) {
   Object.assign(S.settings, p);
   const settings = { ...(pendingSettings.settings || {}), ...p };
-  saveSettings({ settings });
+  saveSettings({ settings }, immediate);
+}
+
+function openPauseSheet() {
+  const choose = (n) => {
+    const until = addDays(S.today, n - 1);
+    S.prayersPaused = true;
+    patchSettings({ prayerPauseUntil: until }, true);
+    render();
+    toast(`Okay ${nick}, take care of yourself 🌸 Back on ${dayLabel(addDays(until, 1))}`, 3500);
+  };
+  openSheet({
+    emoji: "🌸",
+    title: "Pause prayer reminders?",
+    text: "No prayer reminders or check-ins during these days. They'll come back on their own.",
+    buttons: [
+      { html: `<div class="grid2"><button class="opt-btn" data-n="3">3 days</button><button class="opt-btn" data-n="5">5 days</button><button class="opt-btn" data-n="7">7 days</button><button class="opt-btn" data-n="10">10 days</button></div>`, onClick: (e) => { const b = e.target.closest("[data-n]"); if (!b) return false; choose(Number(b.dataset.n)); } },
+      { label: "Never mind", cls: "link-btn" },
+    ],
+  });
 }
 
 document.addEventListener("change", (e) => {
   const el = e.target;
   if (!S) return;
+  if (el.dataset.med) {
+    const i = Number(el.dataset.idx);
+    const meds = S.settings.meds.map((m) => ({ ...m }));
+    if (!meds[i]) return;
+    if (el.dataset.med === "name") meds[i].name = el.value.trim().slice(0, 30) || "Vitamins";
+    if (el.dataset.med === "time" && /^\d{2}:\d{2}$/.test(el.value)) meds[i].time = el.value;
+    patchSettings({ meds });
+    return;
+  }
   if (el.dataset.act === "city") {
     if (el.value === "__gps") {
       if (!navigator.geolocation) { toast("Location isn't available 🥺"); render(); return; }
@@ -504,7 +664,7 @@ document.addEventListener("change", (e) => {
   if (!key) return;
   if (key === "method") { saveSettings({ method: el.value }, true); return; }
   if (el.type === "checkbox") { play("pop"); patchSettings({ [key]: el.checked }); return; }
-  if (key === "waterEvery") { patchSettings({ waterEvery: Number(el.value) }); return; }
+  if (key === "waterEvery" || key === "bottleMl") { patchSettings({ [key]: Number(el.value) }); render(); return; }
   if (key === "meals") {
     if (!/^\d{2}:\d{2}$/.test(el.value)) return;
     const meals = [...S.settings.meals];
@@ -530,13 +690,18 @@ document.addEventListener("click", (e) => {
   if (act === "enable") { enableReminders(); return; }
   if (act === "showInstall") { $("#install").hidden = false; $("#app").hidden = true; $("#tabs").hidden = true; return; }
   if (!S) return;
-  if (act === "water" || act === "unwater" || act === "meal") log(act);
+  if (act === "water") log("water", { ml: Number(t.dataset.ml) });
+  else if (act === "unwater") { if (S.log.drinks.length) log("unwater"); }
+  else if (act === "meal") log("meal");
   else if (act === "unmeal") { if (S.log.meals.length) log("unmeal"); }
   else if (act === "prayer") {
     const p = t.dataset.p;
     const done = !S.log.prayers[p];
     if (done && Date.parse(S.prayerTimes[p]) > Date.now() + 10 * 60000) { toast(`It's not ${p} time yet, ${nick} 🙈`); return; }
     log("prayer", { prayer: p, done });
+  } else if (act === "med") {
+    const name = t.dataset.name;
+    log("med", { name, done: !S.log.meds[name] });
   } else if (act === "nick") {
     nick = pick(NICKS.filter((n) => n !== nick));
     play("pop");
@@ -544,9 +709,27 @@ document.addEventListener("click", (e) => {
     const n = document.querySelector(".hello .nick");
     if (n) n.classList.add("bounce");
   } else if (act === "goal") {
-    const g = Math.min(20, Math.max(1, S.settings.waterGoal + Number(t.dataset.d)));
+    const g = clamp(S.settings.waterGoalMl + Number(t.dataset.d), 500, 5000);
     play("pop");
-    patchSettings({ waterGoal: g });
+    patchSettings({ waterGoalMl: g });
+    render();
+  } else if (act === "pauseSheet") {
+    openPauseSheet();
+  } else if (act === "resume") {
+    S.prayersPaused = false;
+    patchSettings({ prayerPauseUntil: "" }, true);
+    play("pop");
+    render();
+    toast(`Welcome back, ${nick} 🤍`, 2200);
+  } else if (act === "medAdd") {
+    const meds = S.settings.meds.map((m) => ({ ...m }));
+    const names = ["Iron", "Omega 3", "Medicine"];
+    meds.push({ name: names.find((n) => !meds.some((m) => m.name === n)) || "Medicine", time: "20:00" });
+    patchSettings({ meds: meds.slice(0, 3) });
+    render();
+  } else if (act === "medDel") {
+    const meds = S.settings.meds.filter((_, i) => i !== Number(t.dataset.idx));
+    patchSettings({ meds });
     render();
   } else if (act === "test") {
     api({ action: "test" })
@@ -555,31 +738,72 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// ---------- "did you…?" sheet (opened from a notification) ----------
-function openSheet(kind, prayer) {
-  if (!S) { setTimeout(() => openSheet(kind, prayer), 600); return; }
+// ---------- bottom sheet ----------
+function openSheet({ emoji, title, text, buttons }) {
   const sh = $("#sheet");
-  let emoji, title, yes, onYes;
-  if (kind === "water") { emoji = "💧"; title = `Did you drink your water, ${nick}?`; yes = "Yes, I did! 💧"; onYes = () => log("water"); }
-  else if (kind === "meal") { emoji = "🍓"; title = `Did you eat, ${nick}?`; yes = "Yes, I ate! 😋"; onYes = () => log("meal"); }
-  else if (kind === "prayer" && PRAYERS.includes(prayer)) {
-    if (S.log.prayers[prayer]) return;
-    emoji = PRAYER_EMOJI[prayer]; title = `Did you pray ${prayer}, ${nick}? 🤍`; yes = "Yes, alhamdulillah 🤲"; onYes = () => log("prayer", { prayer, done: true });
-  } else return;
   $("#sheetEmoji").textContent = emoji;
   $("#sheetTitle").textContent = title;
-  $("#sheetYes").textContent = yes;
-  $("#sheetYes").onclick = () => { sh.hidden = true; onYes(); };
-  $("#sheetNo").onclick = () => { sh.hidden = true; toast(pick(["Okay, but don't forget 😤💕", "I'll remind you again 👀", "Pleaaase do it soon 🥺"]), 2400); };
+  const tx = $("#sheetText");
+  tx.hidden = !text;
+  tx.textContent = text || "";
+  const box = $("#sheetBtns");
+  box.innerHTML = "";
+  for (const b of buttons) {
+    const wrap = document.createElement("div");
+    if (b.html) wrap.innerHTML = b.html;
+    else {
+      const btn = document.createElement("button");
+      btn.className = b.cls || "big-btn";
+      btn.textContent = b.label;
+      wrap.appendChild(btn);
+    }
+    wrap.addEventListener("click", (e) => {
+      if (!e.target.closest("button")) return;
+      const keepOpen = b.onClick ? b.onClick(e) === false : false;
+      if (!keepOpen) sh.hidden = true;
+    });
+    box.appendChild(wrap);
+  }
   sh.hidden = false;
 }
 $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") e.currentTarget.hidden = true; });
+
+const notYet = () => toast(pick(["Okay, but don't forget 😤💕", "I'll remind you again 👀", "Pleaaase do it soon 🥺"]), 2400);
+
+// "did you…?" sheet, opened from a notification
+function askFromNotification(kind, params) {
+  if (!S) { setTimeout(() => askFromNotification(kind, params), 600); return; }
+  if (kind === "water") {
+    const b = S.settings.bottleMl;
+    openSheet({
+      emoji: "💧", title: `How much did you drink, ${nick}?`,
+      buttons: [
+        { html: `<div class="water-btns"><button class="wbtn" data-ml="${SIP_ML}"><span class="e">💧</span>Sips<small>${fmtMl(SIP_ML)}</small></button><button class="wbtn" data-ml="${Math.round(b / 2)}">${btnBottle(0.5)}½ bottle<small>${fmtMl(Math.round(b / 2))}</small></button><button class="wbtn main" data-ml="${b}">${btnBottle(1)}Full bottle<small>${fmtMl(b)}</small></button></div>`,
+          onClick: (e) => { const btn = e.target.closest("[data-ml]"); if (!btn) return false; log("water", { ml: Number(btn.dataset.ml) }); } },
+        { label: "Not yet 🙈", cls: "link-btn", onClick: notYet },
+      ],
+    });
+  } else if (kind === "meal") {
+    openSheet({ emoji: "🍓", title: `Did you eat, ${nick}?`, buttons: [
+      { label: "Yes, I ate! 😋", onClick: () => log("meal") }, { label: "Not yet 🙈", cls: "link-btn", onClick: notYet }] });
+  } else if (kind === "prayer") {
+    const prayer = params.get("p");
+    if (!PRAYERS.includes(prayer) || S.log.prayers[prayer] || S.prayersPaused) return;
+    openSheet({ emoji: PRAYER_EMOJI[prayer], title: `Did you pray ${prayer}, ${nick}? 🤍`, buttons: [
+      { label: "Yes, alhamdulillah 🤲", onClick: () => log("prayer", { prayer, done: true }) }, { label: "Not yet 🙈", cls: "link-btn", onClick: notYet }] });
+  } else if (kind === "med") {
+    const m = S.settings.meds[Number(params.get("i"))];
+    if (!m || S.log.meds[m.name]) return;
+    openSheet({ emoji: "💊", title: `Did you take your ${m.name.toLowerCase()}, ${nick}?`, buttons: [
+      { label: "Yes, I took it! 💊", onClick: () => log("med", { name: m.name, done: true }) }, { label: "Not yet 🙈", cls: "link-btn", onClick: notYet }] });
+  }
+}
 
 function handleDeepLink(url) {
   try {
     const u = new URL(url, location.href);
     const d = u.searchParams.get("do");
-    if (d) openSheet(d, u.searchParams.get("p"));
+    if (d) askFromNotification(d, u.searchParams);
     if (u.searchParams.has("do")) history.replaceState(null, "", location.pathname);
   } catch { /* ignore */ }
 }

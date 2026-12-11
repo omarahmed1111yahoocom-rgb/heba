@@ -1,8 +1,9 @@
 // Heba's reminder server: a tiny JSON API for the app + a once-a-minute "tick" that sends due reminders.
 import postgres from "npm:postgres@3.4.5";
 import {
-  addDays, appDay, cleanSettings, DayLog, DEFAULT_SETTINGS, defaultsForTz, eventsForDay, messageFor,
-  METHOD_NAMES, pickNick, PRAYERS, prayerTimes, ReminderEvent, Settings, shouldSkip, urlFor, validTz,
+  addDays, appDay, cleanSettings, DayLog, DEFAULT_SETTINGS, defaultsForTz, eventsForDay, expectedWaterMl, isPrayerPaused,
+  messageFor, METHOD_NAMES, pickNick, PRAYERS, PRIORITY, prayerTimes, ReminderEvent, Settings, settingsOf, shouldSkip, urlFor,
+  validTz,
 } from "./logic.ts";
 import { PushSubscriptionJSON, sendPush, Vapid } from "./webpush.ts";
 
@@ -34,7 +35,7 @@ type Device = {
   id: string; subscription: PushSubscriptionJSON | null; tz: string; lat: number; lon: number; place: string;
   method: string; settings: Partial<Settings>; last_tick: Date | null; last_nick: string | null;
 };
-type LogRow = DayLog & { water_last: string | null };
+type LogRow = DayLog & { water_last: string | null; drinks: { at: string; ml: number }[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,22 +46,25 @@ async function getDevice(id: unknown): Promise<Device | null> {
 }
 
 async function getLog(deviceId: string, day: string): Promise<LogRow> {
-  const rows = await sql`select water, water_last, meals, prayers from public.day_logs where device_id = ${deviceId} and day = ${day}`;
+  const rows = await sql`select water_ml, water_last, drinks, meals, prayers, meds from public.day_logs where device_id = ${deviceId} and day = ${day}`;
   const r = rows[0];
   return r
-    ? { water: r.water, water_last: r.water_last ? new Date(r.water_last).toISOString() : null, meals: r.meals ?? [], prayers: r.prayers ?? {} }
-    : { water: 0, water_last: null, meals: [], prayers: {} };
+    ? {
+      water_ml: r.water_ml, water_last: r.water_last ? new Date(r.water_last).toISOString() : null, drinks: r.drinks ?? [],
+      meals: r.meals ?? [], prayers: r.prayers ?? {}, meds: r.meds ?? {},
+    }
+    : { water_ml: 0, water_last: null, drinks: [], meals: [], prayers: {}, meds: {} };
 }
 
 async function state(dev: Device) {
   const now = Date.now();
   const today = appDay(now, dev.tz);
-  const settings = { ...DEFAULT_SETTINGS, ...dev.settings };
+  const settings = settingsOf(dev.settings);
   const log = await getLog(dev.id, today);
   const pt = prayerTimes(today, dev.lat, dev.lon, dev.method);
   const tomorrowFajr = prayerTimes(addDays(today, 1), dev.lat, dev.lon, dev.method).Fajr;
   const hist = await sql`
-    select day::text as day, water, jsonb_array_length(meals) as meals, (select count(*) from jsonb_object_keys(prayers))::int as prayers
+    select day::text as day, water_ml, jsonb_array_length(meals) as meals, (select count(*) from jsonb_object_keys(prayers))::int as prayers
     from public.day_logs where device_id = ${dev.id} and day > ${addDays(today, -14)}::date order by day desc`;
   return {
     today,
@@ -72,7 +76,9 @@ async function state(dev: Device) {
     methods: METHOD_NAMES,
     settings,
     subscribed: !!dev.subscription,
-    log: { water: log.water, meals: log.meals, prayers: log.prayers },
+    log: { water_ml: log.water_ml, drinks: log.drinks, meals: log.meals, prayers: log.prayers, meds: log.meds },
+    waterExpected: expectedWaterMl(today, settings, dev.tz, now),
+    prayersPaused: isPrayerPaused(settings, today),
     prayerTimes: Object.fromEntries(PRAYERS.map((p) => [p, new Date(pt[p]).toISOString()])),
     tomorrowFajr: new Date(tomorrowFajr).toISOString(),
     history: hist,
@@ -117,9 +123,20 @@ async function handleApi(body: Record<string, unknown>) {
     await sql`insert into public.day_logs (device_id, day) values (${dev.id}, ${day}) on conflict do nothing`;
     const what = body.what;
     if (what === "water") {
-      await sql`update public.day_logs set water = water + 1, water_last = now() where device_id = ${dev.id} and day = ${day}`;
+      const ml = typeof body.ml === "number" ? Math.round(body.ml) : NaN;
+      if (!(ml >= 10 && ml <= 3000)) return json({ error: "bad amount" }, 400);
+      await sql`update public.day_logs set water_ml = water_ml + ${ml}, water_last = now(),
+        drinks = drinks || ${sql.json([{ at: new Date().toISOString(), ml }])} where device_id = ${dev.id} and day = ${day}`;
     } else if (what === "unwater") {
-      await sql`update public.day_logs set water = greatest(0, water - 1) where device_id = ${dev.id} and day = ${day}`;
+      await sql`update public.day_logs set water_ml = greatest(0, water_ml - coalesce((drinks -> -1 ->> 'ml')::int, 0)),
+        drinks = drinks - (-1) where device_id = ${dev.id} and day = ${day}`;
+    } else if (what === "med" && typeof body.name === "string" && settingsOf(dev.settings).meds.some((m) => m.name === body.name)) {
+      if (body.done === false) {
+        await sql`update public.day_logs set meds = meds - ${body.name} where device_id = ${dev.id} and day = ${day}`;
+      } else {
+        await sql`update public.day_logs set meds = meds || ${sql.json({ [body.name]: new Date().toISOString() })}
+          where device_id = ${dev.id} and day = ${day}`;
+      }
     } else if (what === "meal") {
       await sql`update public.day_logs set meals = meals || ${sql.json([new Date().toISOString()])} where device_id = ${dev.id} and day = ${day}`;
     } else if (what === "unmeal") {
@@ -139,7 +156,7 @@ async function handleApi(body: Record<string, unknown>) {
   }
 
   if (action === "settings") {
-    const settings = cleanSettings(body.settings, { ...DEFAULT_SETTINGS, ...dev.settings });
+    const settings = cleanSettings(body.settings, settingsOf(dev.settings));
     let { lat, lon, place, method } = dev;
     if (typeof body.lat === "number" && typeof body.lon === "number" && Math.abs(body.lat) <= 90 && Math.abs(body.lon) <= 180) {
       lat = body.lat;
@@ -195,20 +212,22 @@ async function tick() {
     for (const day of days) for (const ev of eventsForDay(dev, day)) if (ev.at > from && ev.at <= now) due.push(ev);
     if (!due.length) continue;
 
-    const goal = { ...DEFAULT_SETTINGS, ...dev.settings }.waterGoal;
+    const s = settingsOf(dev.settings);
     let lastNick = dev.last_nick;
     // if several are due at once (e.g. a meal and a water reminder), send only the most important one
-    const order = { prayer: 0, nudge: 1, night: 2, meal: 3, water: 4 } as const;
-    due.sort((a, b) => order[a.kind] - order[b.kind]);
+    due.sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind]);
+    let sentHere = 0;
     for (const ev of due) {
+      // one notification at a time is plenty; a second only if it's a different important one (never extra water/check-ins)
+      if (sentHere >= 2 || (sentHere === 1 && !["prayer", "med", "meal", "night"].includes(ev.kind))) continue;
       const log = await getLog(dev.id, ev.day);
-      if (shouldSkip(ev, log, goal, now)) continue;
+      if (shouldSkip(ev, log, s, now)) continue;
       const nick = pickNick(lastNick);
       lastNick = nick;
-      const [title, body] = messageFor(ev, nick, log, goal);
-      await deliver(dev, ev.kind, title, body, urlFor(ev));
+      const [title, body] = messageFor(ev, nick, log, s, expectedWaterMl(ev.day, s, dev.tz, now));
+      await deliver(dev, ev.kind === "mednudge" ? "med" : ev.kind, title, body, urlFor(ev));
       sent++;
-      break; // one notification at a time is plenty
+      sentHere++;
     }
     await sql`update public.devices set last_nick = ${lastNick} where id = ${dev.id}`;
   }

@@ -177,3 +177,54 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- v2: bottle tracker, meds, prayer pause ---------- */
+.amount { font-size: 38px; font-weight: 800; line-height: 1; }
+.amount small { font-size: 17px; color: var(--muted); font-weight: 600; }
+.minis { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.minis svg { width: 20px; height: 32px; }
+.water-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
+.wbtn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 10px 4px 9px; border-radius: 18px; background: var(--blue-soft); color: #2f74c9; font-weight: 800; font-size: 14px; transition: transform .12s, background .2s; }
+.wbtn:active { transform: scale(.94); }
+.wbtn .e { font-size: 24px; line-height: 1.2; }
+.wbtn small { font-weight: 600; color: #6b97c9; font-size: 12px; }
+.wbtn.main { background: linear-gradient(135deg, #6fc0ff, #4f97f2); color: #fff; box-shadow: 0 6px 16px rgba(79, 151, 242, .35); }
+.wbtn.main small { color: #e6f2ff; }
+.undo-row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; min-height: 30px; }
+.undo-link { color: var(--muted); font-size: 14px; font-weight: 600; padding: 6px 2px; }
+.pill.ok { background: #e3f8ef; color: #2f9a71; }
+.pill.behind { background: var(--pink-soft); color: #d94a7b; }
+.pill.done { background: #fff3d6; color: #b9801c; }
+
+.med { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 12px; border-radius: 18px; background: #fff8f1; transition: background .25s, transform .12s; margin-top: 8px; }
+.med:first-of-type { margin-top: 0; }
+.med:active { transform: scale(.98); }
+.med .p-emoji { font-size: 24px; width: 32px; text-align: center; }
+.med .p-name { flex: 1; font-weight: 700; font-size: 17px; }
+.med .p-time { color: var(--muted); font-size: 15px; }
+.med .p-check { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #f6d3b8; display: grid; place-items: center; font-size: 15px; color: transparent; transition: all .25s; flex: none; }
+.med.done { background: #ffeede; }
+.med.done .p-check { background: var(--peach); border-color: var(--peach); color: #fff; animation: pop .35s; }
+
+.pause-box { background: linear-gradient(120deg, #ffe6ef, #efe6ff); border-radius: 18px; padding: 14px; text-align: center; margin-bottom: 10px; }
+.pause-box b { display: block; font-size: 16px; margin-bottom: 2px; }
+.pause-box .muted { font-size: 14px; }
+.prayer.paused { opacity: .55; }
+.prayer.paused .p-check { visibility: hidden; }
+.soft-link { display: block; margin: 10px auto 0; color: var(--muted); font-size: 14px; font-weight: 600; padding: 6px 10px; }
+
+.sheet-text { color: var(--muted); font-size: 15px; margin: -8px 0 16px; line-height: 1.4; }
+.sheet-btns { display: grid; gap: 10px; }
+.sheet-btns .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opt-btn { padding: 14px; border-radius: 18px; background: #f6f2fd; color: #6a4fd6; font-weight: 800; font-size: 16px; }
+.opt-btn:active { transform: scale(.96); }
+
+.med-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid #f4f0fa; }
+.med-row input[type="text"] { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: #f6f2fd; border: 0; border-radius: 12px; padding: 9px 10px; }
+.med-row input[type="time"] { font: inherit; font-size: 16px; color: var(--ink); background: #f6f2fd; border: 0; border-radius: 12px; padding: 8px 6px; width: 128px; -webkit-appearance: none; appearance: none; }
+.x-btn { width: 34px; height: 34px; border-radius: 50%; background: #fdecf2; color: var(--pink); font-weight: 800; flex: none; }
+.stepper b.wide { min-width: 86px; font-size: 16px; }
+.wbtn .e svg { width: 20px; height: 30px; display: block; margin: 0 auto 2px; }
+.wbtn.main .e svg rect[fill="#eef4fb"] { fill: rgba(255,255,255,.25); }
+.wbtn.main .e svg rect[fill="#5aa9f5"] { fill: #fff; }
+.wbtn.main .e svg rect[stroke] { stroke: #fff; }
