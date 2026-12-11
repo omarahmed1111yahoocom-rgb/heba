@@ -335,6 +335,7 @@ async function tick() {
     const prev = dev.last_tick ? dev.last_tick.getTime() : now - 60_000;
     const from = Math.max(prev, now - 15 * 60_000); // never flood after downtime
     // claim this window so overlapping ticks can't double-send
+    // (the database keeps last_tick at millisecond precision, see migration devices_last_tick_millisecond_precision)
     const claimed = dev.last_tick
       ? await sql`update public.devices set last_tick = ${new Date(now)} where id = ${dev.id} and last_tick = ${dev.last_tick} returning id`
       : await sql`update public.devices set last_tick = ${new Date(now)} where id = ${dev.id} and last_tick is null returning id`;
