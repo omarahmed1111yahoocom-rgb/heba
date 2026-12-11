@@ -1,0 +1,69 @@
+/* Bumble Lab: temporary preview strip (faces, hop test, safe-spot map, slow-mo). Not for Heba's app. */
+(() => {
+  const css = `
+  .bb-dev{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:2147483600;
+    font:700 13px ui-rounded,"SF Pro Rounded",system-ui,sans-serif;color:#fff;pointer-events:auto}
+  .bb-dev .bb-dev-panel{background:rgba(44,34,30,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:18px;
+    padding:8px 8px 9px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .bb-dev .bb-dev-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+  .bb-dev .bb-dev-row::-webkit-scrollbar{display:none}
+  .bb-dev .bb-dev-row+.bb-dev-row{margin-top:6px}
+  .bb-dev button{flex:none;border:0;border-radius:12px;padding:7px 10px;font:inherit;color:#2C221E;background:#FFF8E7}
+  .bb-dev button.on{background:#F6B93B}
+  .bb-dev .bb-dev-ttl{flex:none;align-self:center;padding:0 4px 0 2px;color:#F6B93B}
+  .bb-dev .bb-dev-info{opacity:.75;font-weight:600;font-size:11px;padding:4px 4px 0}
+  .bb-dev .bb-dev-pill{display:none;border:0;border-radius:50%;width:32px;height:32px;font-size:16px;padding:0;background:rgba(44,34,30,.7);box-shadow:0 6px 16px rgba(0,0,0,.2)}
+  .bb-dev.min .bb-dev-panel{display:none}
+  .bb-dev.min{left:auto;right:6px}
+  .bb-dev.min .bb-dev-pill{display:block}`;
+  const faces = [["normal", "🙂 normal"], ["happy", "😆 happy"], ["sad", "🥺 sad"], ["sleepy", "😴 sleepy"], ["dizzy", "😵‍💫 dizzy"], ["blush", "☺️ blush"]];
+
+  function init() {
+    const B = window.Bumble;
+    const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+    const d = document.createElement("div");
+    d.className = "bb-dev";
+    d.innerHTML = `
+      <button class="bb-dev-pill" data-d="open" aria-label="Open Bumble Lab">🐝</button>
+      <div class="bb-dev-panel">
+        <div class="bb-dev-row"><span class="bb-dev-ttl">🐝 Lab</span>${faces.map(([k, l]) => `<button data-face="${k}">${l}</button>`).join("")}</div>
+        <div class="bb-dev-row">
+          <button data-d="hop">👆 Tap near him</button>
+          <button data-d="home">🏠 Fly home</button>
+          <button data-d="map">🗺️ Safe spots</button>
+          <button data-d="slow">🐢 Slow-mo</button>
+          <button data-d="min">▴ Hide</button>
+        </div>
+        <div class="bb-dev-info" id="bbInfo">Fake data · touch anywhere and he looks at your finger</div>
+      </div>`;
+    document.body.appendChild(d);
+    const info = d.querySelector("#bbInfo");
+    const mark = () => d.querySelectorAll("[data-face]").forEach((b) => b.classList.toggle("on", (window.BumbleArt.ALIASES[b.dataset.face] || b.dataset.face) === B.expression));
+    mark();
+    d.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.face) { B.setExpression(b.dataset.face); mark(); return; }
+      const a = b.dataset.d;
+      if (a === "min") d.classList.add("min");
+      if (a === "open") d.classList.remove("min");
+      if (a === "home") B.flyHome();
+      if (a === "map") { B.debugMap = !B.debugMap; b.classList.toggle("on", B.debugMap); B.findSpot({}); B.drawMap(); }
+      if (a === "slow") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); B.setTimeScale(on ? 0.25 : 1); }
+      if (a === "hop") {
+        const bee = B.bee;
+        const x = bee.x + bee.w * (Math.random() < 0.5 ? -0.1 : 1.1), y = bee.y + bee.h * 0.5;
+        const dot = document.createElement("div");
+        dot.style.cssText = `position:fixed;left:${x - 14}px;top:${y - 14}px;width:28px;height:28px;border-radius:50%;background:rgba(255,111,156,.35);border:2px solid #ff6f9c;z-index:2147483500;pointer-events:none;transition:opacity .6s,transform .6s`;
+        document.body.appendChild(dot);
+        requestAnimationFrame(() => { dot.style.opacity = 0; dot.style.transform = "scale(1.8)"; });
+        setTimeout(() => dot.remove(), 700);
+        B.bee.lookAtPoint(x, y);
+        B.dodge(x, y);
+      }
+    });
+    B.on("dodge", (e) => { info.textContent = e.to ? `Hopped away ✓ (screen check took ${Math.round(B.lastScan.ms)} ms)` : "Nowhere safe to go — stayed put"; });
+    B.on("relocate", (e) => { info.textContent = `Moved because: ${e.reason}${e.blocked ? " (was over a button)" : ""}`; });
+  }
+  window.BumbleDev = { init };
+})();

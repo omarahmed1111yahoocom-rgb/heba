@@ -1,0 +1,276 @@
+/* Bumble 🐝: character art (layered SVG).
+   Pure drawing code; no animation here. bumble.js moves the named parts. */
+(() => {
+  const INK = "#2C221E";      // espresso: outlines, stripes, eyes
+  const GOLD = "#F6B93B";     // honey gold body
+  const CREAM = "#FFF8E7";    // neck ruff
+  const WING = "#E0F7FA";     // wing glow
+
+  // Geometry (viewBox units). The engine uses these for pivots and eye tracking.
+  const G = {
+    viewBox: [34, 2, 156, 180],
+    head: { cx: 92, cy: 94, rx: 50, ry: 45 },
+    neck: { x: 94, y: 134 },                    // head tilts around this
+    eyes: [{ x: 74, y: 97 }, { x: 109, y: 97 }],
+    eye: { rx: 11, ry: 13.5 },
+    mouth: { x: 91.5, y: 114 },
+    antennae: [
+      { base: [79, 54], joint: [70, 33], tip: [58, 19], c1: [73, 45], c2: [63, 25] },
+      { base: [104, 51], joint: [111, 31], tip: [124, 17], c1: [109, 42], c2: [118, 23] },
+    ],
+    wingPivot: [124, 96],
+    abdomen: { x: 134, y: 139, rot: 22, rx: 40, ry: 31 },
+    propAnchor: [93, 151],
+  };
+
+  const f = (n) => +n.toFixed(2);
+
+  // A soft, slightly fuzzy (plush) closed outline around an ellipse.
+  function fuzzyEllipse(cx, cy, rx, ry, n, amp, seed = 1) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const bump = (i % 2 ? 1 : -0.35) * amp + Math.sin(i * 2.7 + seed) * amp * 0.45;
+      pts.push([cx + Math.cos(a) * (rx + bump), cy + Math.sin(a) * (ry + bump)]);
+    }
+    const mid = (p, q) => `${f((p[0] + q[0]) / 2)} ${f((p[1] + q[1]) / 2)}`;
+    let d = `M${mid(pts[n - 1], pts[0])}`;
+    for (let i = 0; i < n; i++) d += ` Q${f(pts[i][0])} ${f(pts[i][1])} ${mid(pts[i], pts[(i + 1) % n])}`;
+    return d + "Z";
+  }
+
+  function spiral(turns = 1.9, k = 0.92) {
+    let d = "";
+    const steps = 46;
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * turns * Math.PI * 2;
+      const r = 0.6 + k * t;
+      d += `${i ? "L" : "M"}${f(Math.cos(t) * r)} ${f(Math.sin(t) * r)}`;
+    }
+    return d;
+  }
+
+  const heart = (s = 1) => `<path transform="scale(${s})" d="M0 5 C-7 0 -6 -6 -2.6 -6 C-1.2 -6 -0.3 -5 0 -3.8 C0.3 -5 1.2 -6 2.6 -6 C6 -6 7 0 0 5Z" fill="#FF6F9C" stroke="${INK}" stroke-width="1.1"/>`;
+  const star = (s = 1) => `<path transform="scale(${s})" d="M0 -6 L1.7 -1.9 L6 -1.6 L2.7 1.2 L3.7 5.5 L0 3.2 L-3.7 5.5 L-2.7 1.2 L-6 -1.6 L-1.7 -1.9Z" fill="#FFD95A" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/>`;
+
+  function eye(i) {
+    const { x, y } = G.eyes[i];
+    const { rx, ry } = G.eye;
+    const side = i === 0 ? -1 : 1;
+    return `
+    <g class="bb-eye" data-i="${i}" transform="translate(${x} ${y})">
+      <g class="bb-eye-inner">
+        <clipPath id="bbEyeClip${i}"><ellipse cx="0" cy="0" rx="${rx}" ry="${ry}"/></clipPath>
+        <g class="bb-eyeball" clip-path="url(#bbEyeClip${i})">
+          <ellipse cx="0" cy="0" rx="${rx}" ry="${ry}" fill="url(#bbEyeGrad)"/>
+          <g class="bb-pupil">
+            <circle class="bb-iris" cx="0" cy="1" r="7.6" fill="url(#bbIrisGrad)"/>
+            <circle class="bb-pupil-core" cx="0" cy="1" r="4.6" fill="#120B08"/>
+          </g>
+          <g class="bb-shine">
+            <ellipse cx="-3.9" cy="-5.6" rx="4.3" ry="4.9" fill="#fff"/>
+            <circle cx="4.4" cy="5" r="1.9" fill="#fff"/>
+            <circle class="bb-shine-extra" cx="-5.2" cy="4" r="1.3" fill="#fff" opacity="0"/>
+            <ellipse class="bb-shine-extra" cx="3.8" cy="-6.6" rx="1.8" ry="1.4" fill="#fff" opacity="0"/>
+          </g>
+          <path class="bb-tearline" d="M-8 10.6 Q0 14.2 8 10.6" fill="none" stroke="#BDEBFF" stroke-width="2" stroke-linecap="round" opacity="0"/>
+        </g>
+        <clipPath id="bbLidClip${i}"><ellipse cx="0" cy="0" rx="${rx + 1.6}" ry="${ry + 1.6}"/></clipPath>
+        <g class="bb-lids" clip-path="url(#bbLidClip${i})">
+          <g class="bb-lid-top" transform="translate(0 ${-ry - 8})">
+            <path d="M-18 -44 H18 V0 Q0 6 -18 0Z" fill="url(#bbLidGrad${i})"/>
+            <path d="M-13 0.6 Q0 6.2 13 0.6" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+          </g>
+          <g class="bb-lid-bottom" transform="translate(0 ${ry + 8})">
+            <path d="M-18 44 V5 Q0 -7 18 5 V44Z" fill="url(#bbLidGrad${i})"/>
+            <path d="M-11 2.2 Q0 -4.6 11 2.2" fill="none" stroke="#C98420" stroke-width="1.8" stroke-linecap="round"/>
+          </g>
+        </g>
+        <path class="bb-closed" d="M-10 0 Q0 7 10 0" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity="0"/>
+        <path class="bb-arch" d="M-9.5 4 Q0 -10.5 9.5 4" fill="none" stroke="${INK}" stroke-width="3.8" stroke-linecap="round" opacity="0"/>
+        <g class="bb-spiral" opacity="0"><path d="${spiral()}" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" transform="scale(${side} 1)"/></g>
+      </g>
+    </g>`;
+  }
+
+  function antenna(i) {
+    const a = G.antennae[i];
+    return `
+    <g class="bb-ant" data-i="${i}">
+      <path d="M${a.base} Q${a.c1} ${a.joint}" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>
+      <g class="bb-ant-tip">
+        <path d="M${a.joint} Q${a.c2} ${a.tip}" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>
+        <circle cx="${a.tip[0]}" cy="${a.tip[1]}" r="5.6" fill="${INK}"/>
+        <circle cx="${a.tip[0] - 1.8}" cy="${a.tip[1] - 1.9}" r="1.6" fill="#fff" opacity=".85"/>
+      </g>
+    </g>`;
+  }
+
+  function ruff() {
+    const pts = [];
+    const n = 7;
+    for (let k = 0; k < n; k++) {
+      const a = Math.PI * (0.94 - (k / (n - 1)) * 0.88); // left → right along the bottom of the neck
+      const big = k === 2 || k === 3 || k === 4;
+      pts.push([G.neck.x + Math.cos(a) * 31, G.neck.y + 4 + Math.sin(a) * 9, big ? 11.2 : 9.6]);
+    }
+    const c = (p, extra, fill, dy = 0) => `<circle cx="${f(p[0])}" cy="${f(p[1] + dy)}" r="${f(p[2] + extra)}" fill="${fill}"/>`;
+    return `
+    <g class="bb-ruff">
+      ${pts.map((p) => c(p, 2.6, INK)).join("")}
+      ${pts.map((p) => c(p, 0, "#EBD9B4", 1.2)).join("")}
+      ${pts.map((p) => c(p, -1.4, CREAM, -0.6)).join("")}
+      <path d="M78 141 q3 -2.5 6 0 M101 144 q3 -2.5 6 0 M112 141 q2.5 -2 5 0" fill="none" stroke="#E3CFA6" stroke-width="1.4" stroke-linecap="round"/>
+    </g>`;
+  }
+
+  function build(opts = {}) {
+    const vb = G.viewBox.join(" ");
+    const H = G.head;
+    const A = G.abdomen;
+    const [wx, wy] = G.wingPivot;
+    return `
+<svg class="bb-svg" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="overflow:visible">
+  <defs>
+    <radialGradient id="bbHeadGrad" gradientUnits="userSpaceOnUse" cx="80" cy="74" r="74" fx="72" fy="62">
+      <stop offset="0" stop-color="#FFDE94"/><stop offset=".5" stop-color="${GOLD}"/><stop offset="1" stop-color="#DE951F"/>
+    </radialGradient>
+    ${G.eyes.map((e, i) => `<radialGradient id="bbLidGrad${i}" gradientUnits="userSpaceOnUse" cx="${80 - e.x}" cy="${74 - e.y}" r="74" fx="${72 - e.x}" fy="${62 - e.y}">
+      <stop offset="0" stop-color="#FFDE94"/><stop offset=".5" stop-color="${GOLD}"/><stop offset="1" stop-color="#DE951F"/></radialGradient>`).join("")}
+    <radialGradient id="bbAbdGrad" gradientUnits="userSpaceOnUse" cx="-16" cy="-16" r="62">
+      <stop offset="0" stop-color="#FFD98A"/><stop offset=".55" stop-color="${GOLD}"/><stop offset="1" stop-color="#D58A1A"/>
+    </radialGradient>
+    <radialGradient id="bbEyeGrad" cx=".5" cy=".72" r=".75">
+      <stop offset="0" stop-color="#5A3B28"/><stop offset=".5" stop-color="#36261D"/><stop offset="1" stop-color="#1C1310"/>
+    </radialGradient>
+    <radialGradient id="bbIrisGrad" cx=".5" cy=".62" r=".55">
+      <stop offset="0" stop-color="#8A5A36"/><stop offset=".7" stop-color="#4E3322"/><stop offset="1" stop-color="#2A1C15"/>
+    </radialGradient>
+    <linearGradient id="bbWingGrad" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".95"/>
+      <stop offset=".35" stop-color="${WING}" stop-opacity=".85"/>
+      <stop offset=".7" stop-color="#E6E0FF" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#FFE4F1" stop-opacity=".85"/>
+    </linearGradient>
+    <radialGradient id="bbGlow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="${WING}" stop-opacity=".95"/><stop offset=".55" stop-color="${WING}" stop-opacity=".35"/><stop offset="1" stop-color="${WING}" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bbCheek" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#FF8FAB" stop-opacity=".9"/><stop offset="1" stop-color="#FF8FAB" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="bbAbdClip"><path d="${fuzzyEllipse(0, 0, A.rx, A.ry, 34, 1.3, 3)}"/></clipPath>
+  </defs>
+
+  <g class="bb-all">
+    <!-- wings (behind everything) -->
+    <g class="bb-wings">
+      <ellipse class="bb-glow" cx="152" cy="62" rx="40" ry="34" fill="url(#bbGlow)"/>
+      <g class="bb-wing bb-wing-back">
+        <path d="M${wx - 2} ${wy - 2} C 114 66, 126 30, 146 26 C 166 22, 166 46, 150 64 C 140 76, 130 86, ${wx - 2} ${wy - 2}Z" fill="url(#bbWingGrad)" stroke="${INK}" stroke-opacity=".55" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M128 84 C 134 66, 140 50, 150 38" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.6" stroke-linecap="round"/>
+      </g>
+      <g class="bb-wing bb-wing-front">
+        <path d="M${wx} ${wy} C 128 72, 150 42, 172 40 C 190 38, 190 60, 172 74 C 158 86, 140 94, ${wx} ${wy}Z" fill="url(#bbWingGrad)" stroke="${INK}" stroke-opacity=".6" stroke-width="2.3" stroke-linejoin="round"/>
+        <path d="M134 90 C 148 76, 160 62, 176 52 M152 84 C 160 78, 168 72, 178 66" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.6" stroke-linecap="round"/>
+        <ellipse cx="165" cy="54" rx="6" ry="3" fill="#fff" opacity=".7" transform="rotate(-28 165 54)"/>
+      </g>
+    </g>
+
+    <!-- body: abdomen with stripes + stinger -->
+    <g class="bb-body">
+      <g transform="translate(${A.x} ${A.y}) rotate(${A.rot})">
+        <path d="M${A.rx - 4} -6.5 C ${A.rx + 6} -4, ${A.rx + 12} -1, ${A.rx + 13} 0.5 C ${A.rx + 12} 2.4, ${A.rx + 6} 5, ${A.rx - 4} 6.5Z" fill="${INK}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+        <path d="${fuzzyEllipse(0, 0, A.rx, A.ry, 34, 1.3, 3)}" fill="url(#bbAbdGrad)" stroke="${INK}" stroke-width="3.4"/>
+        <g clip-path="url(#bbAbdClip)" fill="${INK}">
+          <path d="M-4 -40 C 6 -16, 6 16, -4 40 L 8 40 C 18 16, 18 -16, 8 -40Z"/>
+          <path d="M20 -38 C 29 -14, 29 14, 20 38 L 30 38 C 39 14, 39 -14, 30 -38Z"/>
+        </g>
+        <ellipse cx="-14" cy="-15" rx="11" ry="5.5" fill="#FFF3D0" opacity=".55" transform="rotate(-25 -14 -15)"/>
+      </g>
+      <!-- tiny stubby feet -->
+      <g class="bb-feet" fill="${INK}">
+        <path d="M100 160 q-1 6 -3 9" stroke="${INK}" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+        <ellipse cx="96" cy="170.5" rx="5.2" ry="3.6" transform="rotate(-12 96 170.5)"/>
+        <path d="M116 162 q1 6 1 9" stroke="${INK}" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+        <ellipse cx="118" cy="172" rx="5.2" ry="3.6" transform="rotate(10 118 172)"/>
+      </g>
+    </g>
+
+    ${ruff()}
+
+    <!-- tiny paws + the prop anchor (umbrella, fork, envelope… in later phases) -->
+    <g class="bb-paws">
+      <g class="bb-prop" transform="translate(${G.propAnchor[0]} ${G.propAnchor[1]})"></g>
+      <ellipse cx="82" cy="150" rx="6.6" ry="5.8" fill="${GOLD}" stroke="${INK}" stroke-width="2.8"/>
+      <ellipse cx="104.5" cy="151.5" rx="6.6" ry="5.8" fill="${GOLD}" stroke="${INK}" stroke-width="2.8"/>
+      <path d="M80 152.5 v-2 M84 152.5 v-2 M102.5 154 v-2 M106.5 154 v-2" stroke="${INK}" stroke-width="1.3" stroke-linecap="round" opacity=".55"/>
+    </g>
+
+    <!-- head -->
+    <g class="bb-head">
+      ${antenna(0)}${antenna(1)}
+      <path class="bb-head-shape" d="${fuzzyEllipse(H.cx, H.cy, H.rx, H.ry, 46, 1.35, 1)}" fill="url(#bbHeadGrad)" stroke="${INK}" stroke-width="3.6"/>
+      <path d="M86 51 C 82 40, 90 34, 96 38 C 92 40, 92 45, 95.5 49" fill="${GOLD}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+      <ellipse cx="66" cy="66" rx="15" ry="7.5" fill="#FFF6DA" opacity=".55" transform="rotate(-32 66 66)"/>
+      <path d="M50 108 q-2 -6 0 -12 M134 108 q2 -6 0 -12" fill="none" stroke="#FFE7A8" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+
+      <g class="bb-cheeks">
+        <ellipse class="bb-cheek" cx="60" cy="113" rx="10" ry="6.5" fill="url(#bbCheek)"/>
+        <ellipse class="bb-cheek" cx="123" cy="113" rx="10" ry="6.5" fill="url(#bbCheek)"/>
+        <g class="bb-blushlines" opacity="0" stroke="#F0607F" stroke-width="1.6" stroke-linecap="round">
+          <path d="M55 115 l3 -5 M59.5 115.5 l3 -5 M64 116 l3 -5"/>
+          <path d="M118 116 l3 -5 M122.5 115.5 l3 -5 M127 115 l3 -5"/>
+        </g>
+      </g>
+
+      <g class="bb-brows" opacity="0" stroke="${INK}" stroke-width="2.6" stroke-linecap="round" fill="none">
+        <path d="M65 79 Q71 79 79 74"/>
+        <path d="M104 74 Q112 79 118 79"/>
+      </g>
+
+      ${eye(0)}${eye(1)}
+
+      <g class="bb-mouths" transform="translate(${G.mouth.x} ${G.mouth.y})" stroke-linecap="round" stroke-linejoin="round">
+        <path class="bb-mouth" data-m="smile" d="M-6.5 -1 Q0 6 6.5 -1" fill="none" stroke="${INK}" stroke-width="2.8"/>
+        <g class="bb-mouth" data-m="open" opacity="0">
+          <path d="M-8 -2.5 Q0 13 8 -2.5Z" fill="#7A2E33" stroke="${INK}" stroke-width="2.6"/>
+          <path d="M-4.2 4.6 Q0 1.4 4.2 4.6 Q2.4 7.6 0 7.8 Q-2.4 7.6 -4.2 4.6Z" fill="#FF8FA8"/>
+        </g>
+        <ellipse class="bb-mouth" data-m="o" cx="0" cy="1.5" rx="2.6" ry="3.2" fill="#7A2E33" stroke="${INK}" stroke-width="2.2" opacity="0"/>
+        <path class="bb-mouth" data-m="sad" d="M-6 4 Q-3 -0.5 0 1.6 Q3 -0.5 6 4" fill="none" stroke="${INK}" stroke-width="2.6" opacity="0"/>
+        <path class="bb-mouth" data-m="wavy" d="M-9 1 q2.25 -3 4.5 0 t4.5 0 t4.5 0 t4.5 0" fill="none" stroke="${INK}" stroke-width="2.4" opacity="0"/>
+        <path class="bb-mouth" data-m="cat" d="M-6 0 Q-3 4 0 0.6 Q3 4 6 0" fill="none" stroke="${INK}" stroke-width="2.5" opacity="0"/>
+      </g>
+    </g>
+
+    <!-- floating extras (z's, hearts, dizzy stars) -->
+    <g class="bb-fx">
+      <g class="bb-zzz" opacity="0" fill="${INK}" font-family="ui-rounded, 'SF Pro Rounded', system-ui" font-weight="800">
+        <text class="bb-z" x="0" y="0" font-size="13">z</text><text class="bb-z" x="0" y="0" font-size="10">z</text><text class="bb-z" x="0" y="0" font-size="8">z</text>
+      </g>
+      <g class="bb-hearts" opacity="0">
+        <g class="bb-fxheart">${heart(1)}</g><g class="bb-fxheart">${heart(0.8)}</g><g class="bb-fxheart">${heart(0.65)}</g>
+      </g>
+      <g class="bb-stars" opacity="0">
+        <g class="bb-star">${star(1)}</g><g class="bb-star">${star(0.85)}</g><g class="bb-star">${star(0.95)}</g>
+      </g>
+    </g>
+  </g>
+</svg>`;
+  }
+
+  /* Expression targets. Every number is eased by the engine, so switching faces is smooth.
+     lidTop/lidBottom: 0 = open, 1 = fully covering the eye.
+     antSpread: + droops outward/down, − perks up/in. antCurl: tip bend. */
+  const EXPRESSIONS = {
+    normal:       { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "smile", cheeks: 0.55, blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: 0,   antCurl: 0,   hover: 1,   wing: 1,    z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: null },
+    happy_squint: { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 1, eyeScale: 1,    pupil: 1,    mouth: "open",  cheeks: 0.9,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: -10, antCurl: -8,  hover: 1.6, wing: 1.5,  z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: null },
+    sleepy:       { lidTop: 0.5,  lidBottom: 0.14, lidTilt: 8,  squint: 0, eyeScale: 1,    pupil: 0.95, mouth: "o",     cheeks: 0.5,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: 32,  antCurl: 28,  hover: 0.5, wing: 0.45, z: 1, hearts: 0, stars: 0, extraShine: 0, gaze: [0, 0.35] },
+    sad_puppy:    { lidTop: 0.27, lidBottom: 0,    lidTilt: 15, squint: 0, eyeScale: 1.12, pupil: 1.3,  mouth: "sad",   cheeks: 0.45, blush: 0, brows: 1, tears: 1, spiral: 0, antSpread: 46,  antCurl: 32,  hover: 0.6, wing: 0.6,  z: 0, hearts: 0, stars: 0, extraShine: 1, gaze: null },
+    dizzy:        { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "wavy",  cheeks: 0.55, blush: 0, brows: 0, tears: 0, spiral: 1, antSpread: 6,   antCurl: 0,   hover: 1.2, wing: 1.2,  z: 0, hearts: 0, stars: 1, extraShine: 0, gaze: null },
+    blush:        { lidTop: 0.05, lidBottom: 0.4,  lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1.1,  mouth: "cat",   cheeks: 1,    blush: 1, brows: 0, tears: 0, spiral: 0, antSpread: -16, antCurl: -32, hover: 0.9, wing: 1.25, z: 0, hearts: 1, stars: 0, extraShine: 1, gaze: [-0.55, 0.6] },
+  };
+  const ALIASES = { happy: "happy_squint", sad: "sad_puppy", sleep: "sleepy" };
+
+  window.BumbleArt = { build, G, EXPRESSIONS, ALIASES, INK, GOLD, CREAM, WING };
+})();

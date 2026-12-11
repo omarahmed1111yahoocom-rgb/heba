@@ -1,0 +1,12 @@
+/* Bumble 🐝 overlay. The layer never takes taps; only his small hit-box does, and only while he rests. */
+.bb-layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; overflow: hidden; contain: layout style; }
+.bb-root { position: absolute; left: 0; top: 0; transform-origin: 50% 70%; will-change: transform; }
+.bb-flip { width: 100%; height: 100%; transform-origin: 50% 50%; }
+.bb-svg { width: 100%; height: 100%; display: block; }
+.bb-hit { position: absolute; left: 20%; top: 24%; width: 62%; height: 64%; border-radius: 50%; pointer-events: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.bb-shadow { position: absolute; left: 0; top: 0; width: 52px; height: 12px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(110, 70, 150, .26), rgba(110, 70, 150, 0)); will-change: transform; }
+.bb-map { position: fixed; inset: 0; pointer-events: none; z-index: 2147482990; }
+/* Bumble replaces the little 🐝 emoji that used to sit on the note card */
+.bb-on .note-card::after { display: none !important; }
