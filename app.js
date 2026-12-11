@@ -37,8 +37,9 @@ const METHOD_LABELS = {
   Singapore: "Singapore",
 };
 const CITIES = [
-  ["Cairo", 30.0444, 31.2357, "Egyptian"], ["Giza", 30.0131, 31.2089, "Egyptian"], ["Alexandria", 31.2001, 29.9187, "Egyptian"],
-  ["Mansoura", 31.0409, 31.3785, "Egyptian"], ["Tanta", 30.7865, 31.0004, "Egyptian"], ["Zagazig", 30.5877, 31.502, "Egyptian"],
+  ["Belqas", 31.2145, 31.358, "Egyptian"], ["Mansoura", 31.0409, 31.3785, "Egyptian"], ["Talkha", 31.0539, 31.3779, "Egyptian"],
+  ["Gamasa", 31.4433, 31.5308, "Egyptian"], ["Cairo", 30.0444, 31.2357, "Egyptian"], ["Giza", 30.0131, 31.2089, "Egyptian"], ["Alexandria", 31.2001, 29.9187, "Egyptian"],
+  ["Tanta", 30.7865, 31.0004, "Egyptian"], ["Zagazig", 30.5877, 31.502, "Egyptian"],
   ["Ismailia", 30.5965, 32.2715, "Egyptian"], ["Port Said", 31.2653, 32.3019, "Egyptian"], ["Suez", 29.9668, 32.5498, "Egyptian"],
   ["Minya", 28.0871, 30.7618, "Egyptian"], ["Asyut", 27.1783, 31.1859, "Egyptian"], ["Sohag", 26.5591, 31.6957, "Egyptian"],
   ["Luxor", 25.6872, 32.6396, "Egyptian"], ["Aswan", 24.0889, 32.8998, "Egyptian"], ["Hurghada", 27.2579, 33.8116, "Egyptian"],
@@ -734,7 +735,7 @@ function viewSettings() {
 
   <section class="card">
     <div class="card-head"><h2>💊 Vitamins & medicine</h2></div>
-    ${sw("medsOn", "Daily reminders", "plus one check-in an hour later if you forget")}
+    ${sw("medsOn", "Daily reminders", s.medsOn ? "plus one check-in an hour later if you forget" : "turn this on whenever you're ready 💊")}
     ${medRows}
     ${s.meds.length < 3 ? `<button class="set-btn" data-act="medAdd">+ Add another</button>` : ""}
   </section>

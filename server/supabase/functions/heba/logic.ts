@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fajrOn: true,
   prayerNudge: true,
   prayerPauseUntil: "",
-  medsOn: true,
+  medsOn: false, // she can turn this on whenever she's ready
   meds: [{ name: "Vitamins", time: "10:00" }],
   nightOn: true,
 };
@@ -436,7 +436,7 @@ export const PRIORITY: Record<ReminderEvent["kind"], number> = { prayer: 0, nudg
 
 // Sensible starting place + calculation method from the phone's time zone.
 export const TZ_DEFAULTS: Record<string, { place: string; lat: number; lon: number; method: string }> = {
-  "Africa/Cairo": { place: "Cairo", lat: 30.0444, lon: 31.2357, method: "Egyptian" },
+  "Africa/Cairo": { place: "Belqas", lat: 31.2145, lon: 31.358, method: "Egyptian" }, // Heba's city
   "Asia/Dubai": { place: "Dubai", lat: 25.2048, lon: 55.2708, method: "Dubai" },
   "Asia/Riyadh": { place: "Riyadh", lat: 24.7136, lon: 46.6753, method: "UmmAlQura" },
   "Asia/Kuwait": { place: "Kuwait City", lat: 29.3759, lon: 47.9774, method: "Kuwait" },
