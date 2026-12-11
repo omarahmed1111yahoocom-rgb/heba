@@ -228,3 +228,15 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .wbtn.main .e svg rect[fill="#eef4fb"] { fill: rgba(255,255,255,.25); }
 .wbtn.main .e svg rect[fill="#5aa9f5"] { fill: #fff; }
 .wbtn.main .e svg rect[stroke] { stroke: #fff; }
+
+/* ---------- v3: love notes ---------- */
+.note-card { position: relative; background: #fff; border-radius: 24px; padding: 16px 18px 14px; margin: 12px 0 14px; box-shadow: var(--shadow);
+  background-image: linear-gradient(135deg, #fff7fb 0%, #fff 55%, #fffaf0 100%); border: 2px dashed #ffc6da; cursor: pointer; animation: noteIn .5s cubic-bezier(.2, 1.3, .5, 1); }
+.note-card::after { content: "🐝"; position: absolute; right: 12px; top: -14px; font-size: 26px; animation: buzz 2.6s ease-in-out infinite; }
+.note-top { font-size: 13px; font-weight: 800; color: var(--pink); letter-spacing: .2px; text-transform: uppercase; }
+.note-msg { font-size: 19px; font-weight: 700; line-height: 1.4; margin: 6px 0 8px; color: var(--ink); }
+.note-msg.swap { animation: noteSwap .35s ease; }
+.note-sign { text-align: right; font-size: 15px; font-weight: 700; color: #c45d8a; font-style: italic; }
+@keyframes noteIn { from { transform: translateY(10px) scale(.97); opacity: 0; } }
+@keyframes noteSwap { from { opacity: 0; transform: translateY(6px); } }
+@keyframes buzz { 0%,100% { transform: translate(0,0) rotate(-6deg); } 25% { transform: translate(-6px,-4px) rotate(4deg); } 50% { transform: translate(-2px,2px) rotate(-3deg); } 75% { transform: translate(-8px,-2px) rotate(6deg); } }

@@ -1,6 +1,6 @@
-# Heba 💕
+# Bumble Bee 🐝
 
-A little app made with love for Heba. It reminds her to drink water, eat, take her vitamins and pray, and lets her log each one with a tap. Water is measured in ml on her 500 ml bottle.
+Bumble Bee is a little app made with love for Heba. It reminds her to drink water, eat, take her vitamins and pray, and lets her log each one with a tap. Water is measured in ml on her 500 ml bottle.
 
 **Open it:** https://omarahmed1111yahoocom-rgb.github.io/heba/
 

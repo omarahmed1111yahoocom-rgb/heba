@@ -1,7 +1,11 @@
 // Pure logic: time zones, prayer times, the daily reminder schedule and the cute messages.
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from "npm:adhan@4.4.3";
 
-export const NICKNAMES = ["honey pie", "sweetie", "bobo", "banoty", "my daughter", "bunny", "ktkota", "batbota"];
+export const NICKNAMES = [
+  "honey pie", "sweetie", "bobo", "banoty", "my daughter", "bunny", "ktkota", "batbota",
+  "cutie", "katakito", "batayty", "mozty", "bnty", "so8nonty", "bnty alktkota", "batety",
+  "my strawberry", "fraolty", "my little daughter", "my girl",
+];
 export const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
 export type PrayerName = typeof PRAYERS[number];
 
@@ -284,10 +288,12 @@ const WATER: T[] = [
   ["🐳 Be like a whale", "Stay hydrated, {n}! 💧"],
   ["💧 Knock knock", "Who's there? WATER 💦 Drink it, {n}"],
   ["🌷 Flowers need water", "And so do you, {n} 💧"],
+  ["🐝 Buzz buzz, {n}!", "Little bees need their water too 💧"],
+  ["🍯 Sweet as honey reminder", "Drink some water, {n} 💧"],
 ];
 const WATER_BEHIND: T[] = [
   ["🥺 A little behind, {n}", "You're at {had} of {goal}. Drink {need} now? 💧"],
-  ["💧 Bottle check!", "{N}, you've had {had} so far. {need} now and you're back on track 🥤"],
+  ["💧 Bottle check!", "{N}, you've had {had} so far. Drink {need} and you're back on track 🥤"],
   ["🥤 Catch-up time", "Only {had} today, {n} 🥺 Drink {need} for me 💙"],
 ];
 const WATER_LEFT: T[] = [
@@ -301,6 +307,7 @@ const WATER_MORNING: T[] = [
 ];
 const MEAL: T[] = [
   ["🍽️ Food time!", "Did you eat, {n}? Don't skip meals 🥺"],
+  ["🐝 Busy bee alert", "Even busy bees stop to eat, {n} 🍯"],
   ["🍓 Yummy time", "Go eat something tasty, {n} 😋"],
   ["📞 Your tummy is calling", "{N}, it says it's hungry 🍕"],
   ["🥪 Snack attack!", "Eat something please, {n} 💕"],
@@ -324,7 +331,7 @@ const NUDGE: T[] = [
 const MED: T[] = [
   ["💊 {M} time!", "Take your {m}, {n} 💕 Then tap to mark it"],
   ["💊 Don't forget, {n}", "It's time for your {m} ✨"],
-  ["🌟 Healthy {n} reminder", "Your {m} are waiting for you 💊"],
+  ["🌟 Health check, {n}", "Your {m} are waiting for you 💊"],
 ];
 const MEDNUDGE: T[] = [
   ["💊 Did you take your {m}?", "Just checking, {n} 🥺 Tap to mark it"],

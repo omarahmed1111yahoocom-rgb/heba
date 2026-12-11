@@ -8,7 +8,7 @@ import {
 import { PushSubscriptionJSON, sendPush, Vapid } from "./webpush.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3, idle_timeout: 20 });
-const MAX_DEVICES = 10;
+const MAX_DEVICES = 40;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -88,26 +88,33 @@ async function state(dev: Device) {
 async function handleApi(body: Record<string, unknown>) {
   const action = body.action;
 
+  if (typeof body.device !== "string" || !UUID.test(body.device)) return json({ error: "bad device" }, 400);
+  const tz = validTz(body.tz) ? body.tz : "Africa/Cairo";
+
   if (action === "hello") {
-    let dev = await getDevice(body.device);
-    const tz = validTz(body.tz) ? body.tz : "Africa/Cairo";
-    if (!dev) {
-      if (typeof body.device !== "string" || !UUID.test(body.device)) return json({ error: "bad device" }, 400);
-      const [{ n }] = await sql`select count(*)::int as n from public.devices`;
-      if (n >= MAX_DEVICES) return json({ error: "full" }, 403);
-      const d = defaultsForTz(tz);
-      await sql`insert into public.devices (id, tz, lat, lon, place, method, settings, last_seen)
-        values (${body.device}, ${tz}, ${d.lat}, ${d.lon}, ${d.place}, ${d.method}, ${sql.json(DEFAULT_SETTINGS)}, now())
-        on conflict (id) do nothing`;
-    } else {
+    const dev = await getDevice(body.device);
+    if (dev) {
       await sql`update public.devices set last_seen = now(), tz = ${tz} where id = ${dev.id}`;
+      return json(await state({ ...dev, tz }));
     }
-    dev = (await getDevice(body.device))!;
-    return json(await state(dev));
+    // Not saved until she actually does something, so link-preview bots don't fill the table.
+    const d = defaultsForTz(tz);
+    return json(await state({
+      id: body.device, subscription: null, tz, lat: d.lat, lon: d.lon, place: d.place, method: d.method,
+      settings: DEFAULT_SETTINGS, last_tick: null, last_nick: null,
+    }));
   }
 
-  const dev = await getDevice(body.device);
-  if (!dev) return json({ error: "unknown device" }, 404);
+  let dev = await getDevice(body.device);
+  if (!dev) {
+    const [{ n }] = await sql`select count(*)::int as n from public.devices`;
+    if (n >= MAX_DEVICES) return json({ error: "full" }, 403);
+    const d = defaultsForTz(tz);
+    await sql`insert into public.devices (id, tz, lat, lon, place, method, settings, last_seen)
+      values (${body.device}, ${tz}, ${d.lat}, ${d.lon}, ${d.place}, ${d.method}, ${sql.json(DEFAULT_SETTINGS)}, now())
+      on conflict (id) do nothing`;
+    dev = (await getDevice(body.device))!;
+  }
 
   if (action === "subscribe") {
     const sub = body.subscription as PushSubscriptionJSON | null;
@@ -172,7 +179,7 @@ async function handleApi(body: Record<string, unknown>) {
   if (action === "test") {
     if (!dev.subscription) return json({ error: "not subscribed" }, 400);
     const nick = pickNick(dev.last_nick);
-    const r = await deliver(dev, "test", `🔔 Hi ${nick}!`, "This is how my reminders will look. Love you 💕", "./");
+    const r = await deliver(dev, "test", `🐝 Hi ${nick}!`, "This is how your Bumble Bee reminders will look. Love you 💕", "./");
     await sql`update public.devices set last_nick = ${nick} where id = ${dev.id}`;
     return json({ status: r.status });
   }
@@ -231,7 +238,12 @@ async function tick() {
     }
     await sql`update public.devices set last_nick = ${lastNick} where id = ${dev.id}`;
   }
-  if (new Date(now).getUTCMinutes() === 7) await sql`delete from public.push_log where at < now() - interval '30 days'`;
+  if (new Date(now).getUTCMinutes() === 7) {
+    await sql`delete from public.push_log where at < now() - interval '30 days'`;
+    // tidy up visitors who never used the app
+    await sql`delete from public.devices d where subscription is null and created_at < now() - interval '3 days'
+      and not exists (select 1 from public.day_logs l where l.device_id = d.id)`;
+  }
   return json({ ok: true, devices: devices.length, sent });
 }
 

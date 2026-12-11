@@ -1,9 +1,13 @@
-/* Heba 💕 — water, meals, prayers & vitamins, with love */
+/* Bumble Bee 🐝 — Heba's water, meals, prayers & vitamins, with love */
 "use strict";
 
 const API = "https://jnxwejzqcecwemmdihuw.supabase.co/functions/v1/heba";
 const VAPID_PUBLIC = "BD8S-Rb1xrQ6RuEd7k1TKqhpldexJklVsDMLfujs30xW3D9qqlBWbI7EXzna-Q7cU3W5qFC7HD3q_0f3q60DTBo";
-const NICKS = ["honey pie", "sweetie", "bobo", "banoty", "my daughter", "bunny", "ktkota", "batbota"];
+const NICKS = [
+  "honey pie", "sweetie", "bobo", "banoty", "my daughter", "bunny", "ktkota", "batbota",
+  "cutie", "katakito", "batayty", "mozty", "bnty", "so8nonty", "bnty alktkota", "batety",
+  "my strawberry", "fraolty", "my little daughter", "my girl",
+];
 const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const PRAYER_EMOJI = { Fajr: "🌅", Dhuhr: "☀️", Asr: "🌤️", Maghrib: "🌇", Isha: "🌙" };
 const SIP_ML = 100;
@@ -33,10 +37,103 @@ const CITIES = [
   ["Medina", 24.5247, 39.5692, "UmmAlQura"], ["Dammam", 26.4207, 50.0888, "UmmAlQura"],
   ["Kuwait City", 29.3759, 47.9774, "Kuwait"], ["Doha", 25.2854, 51.531, "Qatar"], ["Amman", 31.9454, 35.9284, "MuslimWorldLeague"],
 ];
-const LOVE = [
-  "You're doing great, {n} 💕", "Proud of you, Heba 🌸", "Drink, eat, pray, repeat 🔁💗", "Someone loves you very much 💌",
-  "Take care of yourself for me, {n} 🥰", "Tiny steps, big hugs 🤗", "You + water = glowing ✨", "Made with love, just for Heba 💗",
+// Little notes from Omar: a new one every time she opens the app (no repeats until she's seen them all).
+const NOTES_FROM_OMAR = ["Proud of you 💕", "My girl rules 👑", "3mory is proud of you 🥹", "You are doing great 🌟"];
+const NOTES = NOTES_FROM_OMAR.concat([
+  // taking care of herself
+  "Every sip of water is you being kind to yourself 💧",
+  "Taking care of yourself is one of the most beautiful things you do 🌸",
+  "Look at you, showing up for yourself again. I see it 🥹",
+  "Proud of every little thing you do for yourself 💕",
+  "Your body works so hard for you. Thank it with some water and a good meal 💧🍽️",
+  "Eating well isn't a chore, it's a hug for your body 🤗",
+  "Drink your water, eat your food, pray, and smile. You've got this 🌟",
+  "The way you take care of yourself makes me so happy 🥰",
+  "Heba, the girl who takes care of herself. I love that girl 💕",
+  "Healthy Heba = happy me 💕",
+  "A full bottle and a happy tummy. That's the plan today 😋💧",
+  "Remembering your vitamins? That's my smart girl 💊✨",
+  // her inner child
+  "Little Heba would be so proud of who you are today 🧸",
+  "Be gentle with yourself today, the way you'd be with little Heba 🎀",
+  "Your inner child says: snacks, water, and a nap, please 🍓",
+  "Give little you a hug today, {n}. She's doing so well 🤗",
+  "You're allowed to be soft, silly and cozy today 🧸💕",
+  "Little you dreamed of being loved like this. And you are 💌",
+  "It's okay to ask for help. Even big girls need hugs 🤗",
+  // encouragement
+  "You don't have to be perfect. You are more than enough 💕",
+  "You're doing better than you think. Really 💕",
+  "Even slow days count. You're still growing 🌱",
+  "Small steps every day, that's how flowers bloom 🌷",
+  "You're allowed to rest. Rest is taking care of yourself too 😴",
+  "You're not behind. You're exactly where you need to be 🌷",
+  "You're stronger than you think, {n} 💪",
+  "Keep going, {n}. I'm cheering for you 📣💕",
+  "I believe in you, always 💫",
+  "Being soft is a superpower 💖",
+  "Today's goal: be kind to yourself, {n} 💕",
+  "If you're tired, rest. If you're thirsty, drink. If you're sad, call me 📞💕",
+  "Remember to breathe. You're safe and you're loved 🌸",
+  "You deserve all the good things today 🍓",
+  // faith
+  "Every prayer you pray is light in your heart 🤍",
+  "Allah sees your effort, even the little things 🤲",
+  "Your heart is so pure. Never change 🤍",
+  // love (from far away)
+  "You're my favorite person in the whole world 🌍💕",
+  "Distance is nothing when you're this loved 💌",
+  "Somewhere far away, someone is smiling because of you 😊",
+  "I can't hug you right now, so this note is a hug 🤗",
+  "Counting the days until I see you 🥺💕",
+  "Your smile is my favorite thing ✨",
+  "You make the world softer just by being in it 🌸",
+  // bee puns
+  "You're the bee's knees, {n} 🐝",
+  "Bee kind to yourself today 🐝💛",
+  "Bee-lieve in yourself. I do 🐝",
+  "Buzz buzz! Just a little bee saying I love you 🐝💕",
+  "You're sweeter than honey 🍯",
+  "Busy little bee, don't forget to rest 🐝😴",
+  "My favorite bumble bee in the whole world 🐝💕",
+]);
+const NOTES_MORNING = [
+  "Good morning, {n} ☀️ Today is a new chance to be kind to yourself",
+  "Rise and shine, little bee 🐝☀️ Start with some water",
+  "Morning, {n}! I hope today is soft and sweet for you 🌸",
+  "New day, new sips 💧 Go get it, {n}",
 ];
+const NOTES_NIGHT = [
+  "You made it through today. I'm proud of you 🌙",
+  "Time to slow down, {n}. You did enough today 🌙💕",
+  "Sleep well, little bee. Tomorrow is another sweet day 🐝🌙",
+  "Before you sleep: you're loved, you did well, and I'm proud of you 💌",
+];
+
+function shuffled(a) {
+  const b = a.slice();
+  for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+  return b;
+}
+function nextNote() {
+  const h = new Date().getHours();
+  const timely = h >= 4 && h < 11 ? NOTES_MORNING : (h >= 21 || h < 4) ? NOTES_NIGHT : null;
+  let text;
+  if (timely && Math.random() < 0.35) text = pick(timely);
+  else {
+    let st = store.get("heba.notes", null);
+    if (!st || !Array.isArray(st.deck) || st.n !== NOTES.length || st.i >= st.deck.length) {
+      const all = NOTES.map((_, i) => i);
+      // the very first time, start with Omar's own notes
+      const deck = st ? shuffled(all) : shuffled(all.slice(0, NOTES_FROM_OMAR.length)).concat(shuffled(all.slice(NOTES_FROM_OMAR.length)));
+      st = { deck, i: 0, n: NOTES.length };
+    }
+    text = NOTES[st.deck[st.i]];
+    st.i++;
+    store.set("heba.notes", st);
+  }
+  return text.replace(/\{n\}/g, nick);
+}
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -84,6 +181,7 @@ store.set("heba.device", deviceId);
 let S = store.get("heba.state", null); // last state from the server
 if (S && (!S.log || typeof S.log.water_ml !== "number")) S = null; // ignore state saved by the older version
 let nick = pick(NICKS);
+let note = ""; // set once the notes are ready
 let tab = "today";
 let pending = 0;
 
@@ -183,7 +281,7 @@ async function enableReminders() {
   }
   const perm = await Notification.requestPermission(); // must be first: iPhone needs it straight from the tap
   if (perm !== "granted") {
-    toast("Reminders are blocked 🥺 Turn them on in iPhone Settings → Notifications → Heba 💕", 6000);
+    toast("Reminders are blocked 🥺 Turn them on in iPhone Settings → Notifications → Bumble Bee 🐝", 6000);
     render();
     return;
   }
@@ -449,6 +547,11 @@ function viewToday() {
     <h1><button class="nick" data-act="nick">${esc(cap(nick))}</button> 💕</h1>
     <div class="date">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
   </header>
+  <section class="note-card" data-act="note" aria-label="A little note for you">
+    <div class="note-top">💌 A little note for you</div>
+    <p class="note-msg" id="noteMsg">${esc(note)}</p>
+    <div class="note-sign">— Omar 💌</div>
+  </section>
   ${banner}
   ${waterCard()}
   <section class="card">
@@ -462,7 +565,7 @@ function viewToday() {
   </section>
   ${medsCard()}
   ${prayerCard()}
-  <p class="love">${esc(pick(LOVE).replace("{n}", nick))}</p>`;
+  <p class="love">made with 💗 just for Heba 🐝</p>`;
 }
 
 function viewHistory() {
@@ -534,7 +637,7 @@ function viewSettings() {
         : pushSupported
           ? `<button class="big-btn" data-act="enable">Turn on reminders 🔔</button>`
           : `<p class="muted">This browser can't show reminders 🥺</p>`}
-    ${perm === "denied" ? `<p class="muted tiny">Reminders are blocked. Turn them on in iPhone Settings → Notifications → Heba.</p>` : ""}
+    ${perm === "denied" ? `<p class="muted tiny">Reminders are blocked. Turn them on in iPhone Settings → Notifications → Bumble Bee.</p>` : ""}
   </section>
 
   <section class="card">
@@ -702,6 +805,11 @@ document.addEventListener("click", (e) => {
   } else if (act === "med") {
     const name = t.dataset.name;
     log("med", { name, done: !S.log.meds[name] });
+  } else if (act === "note") {
+    note = nextNote();
+    play("pop");
+    const m = $("#noteMsg");
+    if (m) { m.textContent = note; m.classList.remove("swap"); void m.offsetWidth; m.classList.add("swap"); }
   } else if (act === "nick") {
     nick = pick(NICKS.filter((n) => n !== nick));
     play("pop");
@@ -821,6 +929,7 @@ async function refresh() {
 }
 
 function showApp() {
+  note = nextNote();
   $("#install").hidden = true;
   $("#app").hidden = false;
   $("#tabs").hidden = false;
@@ -849,6 +958,9 @@ if (isIOS && !isStandalone && !location.search.includes("preview")) {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !$("#app").hidden) {
     if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+    nick = pick(NICKS.filter((n) => n !== nick));
+    note = nextNote();
+    if (tab === "today") render();
     if (S && S.today && !pending) refresh();
   }
 });

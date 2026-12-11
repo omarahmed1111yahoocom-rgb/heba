@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Heba 💕",
-  "short_name": "Heba 💕",
-  "description": "Water, meals and prayers, with love",
+  "name": "Bumble Bee 🐝",
+  "short_name": "Bumble Bee",
+  "description": "Heba's little helper for water, meals, vitamins and prayers",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

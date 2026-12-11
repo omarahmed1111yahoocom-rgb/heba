@@ -1,5 +1,5 @@
-/* Heba 💕 service worker: offline shell + reminders */
-const CACHE = "heba-v2";
+/* Bumble Bee 🐝 service worker: offline shell + reminders */
+const CACHE = "heba-v3";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
@@ -35,7 +35,7 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : "" }; }
-  const title = d.title || "Heba 💕";
+  const title = d.title || "Bumble Bee 🐝";
   const jobs = [
     self.registration.showNotification(title, {
       body: d.body || "",
