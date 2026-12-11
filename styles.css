@@ -1,3 +1,7 @@
+@font-face { font-family: "Baloo Bhaijaan 2"; font-weight: 700; font-display: swap; src: url("fonts/baloo-bhaijaan-2-arabic-700-normal.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: "Baloo Bhaijaan 2"; font-weight: 700; font-display: swap; src: url("fonts/baloo-bhaijaan-2-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 :root {
   --bg1: #fff3f7;
   --bg2: #f4edff;
@@ -280,3 +284,24 @@ button.chip { border: 0; }
 .new-badge { display: inline-block; background: var(--pink); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 1px; animation: pop .5s; }
 .omar-sees { font-size: 14px; line-height: 1.5; color: var(--muted); }
 .omar-sees b { color: var(--ink); }
+
+/* ---------- v5: stickers ---------- */
+.tabs button { font-size: 11px; padding: 7px 2px; }
+.collect { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.collect-item { text-align: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+.collect-item svg { width: 72px; height: 72px; display: block; margin: 0 auto 2px; }
+.collect-item.locked svg { opacity: .22; filter: grayscale(1); }
+.collect-item b { color: var(--pink); }
+.album { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 6px; }
+.album button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 4px 0; border-radius: 16px; transition: transform .12s; }
+.album button:active { transform: scale(.92); }
+.album svg { width: 100%; max-width: 112px; height: auto; }
+.album small { font-size: 11px; color: var(--muted); font-weight: 600; }
+.album .from { color: var(--pink); }
+.big-sticker { width: 220px; max-width: 70vw; height: auto; display: block; margin: -6px auto 6px; animation: stickerIn .6s cubic-bezier(.2, 1.4, .5, 1); }
+@keyframes stickerIn { from { transform: scale(.3) rotate(-25deg); opacity: 0; } }
+.sheet-emoji:empty { display: none; }
+.notes-list { max-height: 50vh; overflow-y: auto; text-align: left; margin: 0 -4px 12px; padding: 0 4px; }
+.notes-list div { background: #fff5f9; border-radius: 16px; padding: 10px 12px; margin-bottom: 8px; font-size: 16px; line-height: 1.4; }
+.notes-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+.note-more { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #c45d8a; }

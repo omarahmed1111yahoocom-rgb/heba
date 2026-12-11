@@ -6,6 +6,9 @@ export const NICKNAMES = [
   "cutie", "katakito", "batayty", "mozty", "bnty", "so8nonty", "bnty alktkota", "batety",
   "my strawberry", "fraolty", "my little daughter", "my girl",
 ];
+// her nicknames the way Omar writes them in Arabic (used on stickers)
+export const NICKNAMES_AR = ["هبة", "بطبوطة", "كتكوتة", "بنوتي", "فراولتي", "بنتي", "مزتي", "صغنونتي", "بطاطتي", "بطتي", "بنتي الكتكوتة"];
+export const STICKER_SHAPES = ["star", "heart", "drop", "badge", "crown", "bee"] as const;
 export const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
 export type PrayerName = typeof PRAYERS[number];
 
@@ -450,4 +453,31 @@ export const TZ_DEFAULTS: Record<string, { place: string; lat: number; lon: numb
 
 export function defaultsForTz(tz: string) {
   return TZ_DEFAULTS[tz] ?? { place: "Cairo", lat: 30.0444, lon: 31.2357, method: tz.startsWith("America/") ? "NorthAmerica" : "MuslimWorldLeague" };
+}
+
+// ---------- stickers she earns ----------
+export type StickerSpec = { kind: string; shape: string; line1: string; line2: string };
+const pickAr = () => NICKNAMES_AR[Math.floor(Math.random() * NICKNAMES_AR.length)];
+
+/** waterDays: the days (YYYY-MM-DD) she reached her water goal, recent first, including `day` if reached. */
+export function stickersFor(day: string, s: Settings, log: DayLog, waterDays: Set<string>): StickerSpec[] {
+  const out: StickerSpec[] = [];
+  const waterDone = log.water_ml >= s.waterGoalMl;
+  const mains = s.meals.map((_, i) => mealName(i)).filter((m) => m !== "Snack");
+  const mealsDone = mains.length > 0 && mains.every((m) => log.meals.some((x) => x.type === m));
+  const paused = isPrayerPaused(s, day);
+  const prayersDone = s.prayersOn && !paused && PRAYERS.every((p) => log.prayers[p]);
+  if (waterDone) out.push({ kind: `water-${day}`, shape: "drop", line1: "مية مية", line2: `يا ${pickAr()}` });
+  if (mealsDone) out.push({ kind: `meals-${day}`, shape: "heart", line1: "بالهنا والشفا", line2: `يا ${pickAr()}` });
+  if (prayersDone) out.push({ kind: `prayers-${day}`, shape: "badge", line1: "تقبل الله", line2: `يا ${pickAr()}` });
+  if (waterDone && mealsDone && (prayersDone || paused || !s.prayersOn)) {
+    out.push({ kind: `perfect-${day}`, shape: "crown", line1: "ملكة", line2: `يا ${pickAr()}` });
+  }
+  if (waterDone) {
+    let streak = 0;
+    for (let i = 0; i < 60 && waterDays.has(addDays(day, -i)); i++) streak++;
+    if (streak > 0 && streak % 7 === 0) out.push({ kind: `week-${day}`, shape: "bee", line1: "نحلتي", line2: "الشطورة" });
+    else if (streak >= 3 && streak % 3 === 0) out.push({ kind: `streak-${day}`, shape: "star", line1: "شطورة", line2: `يا ${pickAr()}` });
+  }
+  return out;
 }

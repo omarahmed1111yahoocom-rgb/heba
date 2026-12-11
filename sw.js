@@ -1,9 +1,10 @@
 /* Bumble Bee 🐝 service worker: offline shell + reminders */
-const CACHE = "heba-v5";
+const CACHE = "heba-v6";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
-  "./sounds/water.mp3", "./sounds/meal.mp3", "./sounds/prayer.mp3", "./sounds/pop.mp3",
+  "./sounds/water.mp3", "./sounds/meal.mp3", "./sounds/prayer.mp3", "./sounds/pop.mp3", "./stickers.js",
+  "./fonts/baloo-bhaijaan-2-arabic-700-normal.woff2", "./fonts/baloo-bhaijaan-2-latin-700-normal.woff2",
 ];
 
 self.addEventListener("install", (e) => {

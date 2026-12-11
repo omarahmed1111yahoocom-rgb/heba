@@ -23,6 +23,10 @@ const key = (() => {
 
 let D = null; // last data from the server
 let draft = "";
+const STK = window.BBStickers;
+const stk = { shape: "star", line1: "شطورة", line2: "يا هبة" };
+const PAIRS = [["شطورة", "يا هبة"], ["وحشتيني", "يا بطبوطة"], ["بحبك", "يا كتكوتة"], ["مية مية", "يا فراولتي"], ["ملكة", "يا بنوتي"],
+  ["نحلتي", "الشطورة"], ["قمر", "يا صغنونتي"], ["بطلة", "يا بنتي"], ["اشربي ميتك", "يا بطاطتي"], ["تصبحي على خير", "يا بطتي"]];
 
 function toast(msg, ms = 2600) {
   const t = $("#toast");
@@ -114,6 +118,22 @@ function render() {
   const notes = (D.notes || []).map((n) => `<div class="sent"><p>${esc(n.text)}</p>
     <small>${new Date(n.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} · ${n.read_at ? "💕 Seen" : n.push_status >= 200 && n.push_status < 300 ? "📲 Delivered" : "📥 Waiting for her to open the app"}</small></div>`).join("");
 
+  const stickers = H.stickers || [];
+  const fromHeba = stickers.filter((x) => x.sent);
+  const stickerCard = `<section class="card">
+    <div class="card-head"><h2>🌟 Make her a sticker</h2></div>
+    <div class="shapes">${Object.keys(STK.SHAPES).map((k) => `<button data-shape="${k}" class="${stk.shape === k ? "sel" : ""}" aria-label="${STK.SHAPES[k].label}">${STK.svg({ shape: k, line1: "", line2: "" })}</button>`).join("")}</div>
+    <input class="stk-in" id="stk1" maxlength="24" value="${esc(stk.line1)}" placeholder="الكلمة الكبيرة">
+    <input class="stk-in" id="stk2" maxlength="24" value="${esc(stk.line2)}" placeholder="يا هبة">
+    <div class="pairs">${PAIRS.map((p, i) => `<button data-pair="${i}">${esc(p[0])} ${esc(p[1])}</button>`).join("")}</div>
+    <div id="stkPreview">${STK.svg(stk)}</div>
+    <button class="big-btn" id="stkSend">Send sticker 🌟</button>
+  </section>`;
+  const fromHebaCard = fromHeba.length ? `<section class="card"><div class="card-head"><h2>💌 Stickers she sent you</h2></div>
+    <div class="album">${fromHeba.map((x) => `<div>${STK.svg(x)}</div>`).join("")}</div></section>` : "";
+  const albumCard = stickers.length ? `<section class="card"><div class="card-head"><h2>🌟 Her sticker album</h2><span class="pill">${stickers.length}</span></div>
+    <div class="album">${stickers.slice(0, 12).map((x) => `<div>${STK.svg(x)}<small style="display:block;text-align:center" class="muted">${x.source === "omar" ? "from you" : new Date(x.created_at).toLocaleDateString([], { month: "short", day: "numeric" })}</small></div>`).join("")}</div></section>` : "";
+
   const devs = (D.devices || []).filter((x) => x.days_used > 0 || x.subscribed);
   const picker = devs.length > 1 ? `<section class="card"><div class="card-head"><h2>📱 Which phone is Heba's?</h2></div>
     <p class="muted tiny">More than one phone has used the app (maybe you tested it). Tap Heba's:</p>
@@ -133,6 +153,9 @@ function render() {
     <div class="quick">${QUICK.map((q) => `<button data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
     <button class="big-btn" id="sendBtn">Send 💌</button>
   </section>
+
+  ${stickerCard}
+  ${fromHebaCard}
 
   <section class="card">
     <div class="card-head"><h2>💭 Mood</h2></div>
@@ -157,6 +180,7 @@ function render() {
 
   <section class="card"><div class="card-head"><h2>📅 Her week</h2></div>${week}</section>
 
+  ${albumCard}
   ${notes ? `<section class="card"><div class="card-head"><h2>💌 Notes you sent</h2></div>${notes}</section>` : ""}
   ${picker}
   <p class="footer-note">This page is just for you. Don't share the link 🔒<br>It refreshes by itself every minute.</p>`;
@@ -170,10 +194,27 @@ async function load() {
   }
 }
 
-document.addEventListener("input", (e) => { if (e.target.id === "noteIn") draft = e.target.value; });
+document.addEventListener("input", (e) => {
+  if (e.target.id === "noteIn") draft = e.target.value;
+  if (e.target.id === "stk1" || e.target.id === "stk2") {
+    stk.line1 = $("#stk1").value; stk.line2 = $("#stk2").value;
+    $("#stkPreview").innerHTML = STK.svg(stk);
+  }
+});
 document.addEventListener("click", async (e) => {
   const q = e.target.closest("[data-q]");
   if (q) { const t = $("#noteIn"); t.value = t.value ? `${t.value} ${q.dataset.q}` : q.dataset.q; draft = t.value; return; }
+  const sh = e.target.closest("[data-shape]");
+  if (sh) { stk.shape = sh.dataset.shape; document.querySelectorAll("[data-shape]").forEach((b) => b.classList.toggle("sel", b === sh)); $("#stkPreview").innerHTML = STK.svg(stk); return; }
+  const pr = e.target.closest("[data-pair]");
+  if (pr) { [stk.line1, stk.line2] = PAIRS[Number(pr.dataset.pair)]; $("#stk1").value = stk.line1; $("#stk2").value = stk.line2; $("#stkPreview").innerHTML = STK.svg(stk); return; }
+  if (e.target.id === "stkSend") {
+    if (!stk.line1.trim()) { toast("Write a word on the sticker first 🌟"); return; }
+    e.target.disabled = true; e.target.textContent = "Sending… 🌟";
+    try { await api({ action: "partnerSticker", ...stk }); render(); hearts(); toast("Sticker sent! It just popped up on her phone 🌟💌", 3500); }
+    catch (err) { toast(err.message === "Heba hasn't opened the app yet" ? "Heba hasn't opened the app yet 🥺" : "Couldn't send it, try again 🥺"); e.target.disabled = false; e.target.textContent = "Send sticker 🌟"; }
+    return;
+  }
   const dv = e.target.closest("[data-dev]");
   if (dv) { try { await api({ action: "partnerSelect", id: dv.dataset.dev }); render(); toast("Got it 💕"); } catch { toast("Couldn't save 🥺"); } return; }
   if (e.target.id === "sendBtn") {
@@ -194,5 +235,5 @@ document.addEventListener("click", async (e) => {
 });
 
 load();
-setInterval(() => { if (document.visibilityState === "visible" && !(document.activeElement && document.activeElement.id === "noteIn")) load(); }, 60000);
+setInterval(() => { const a = document.activeElement; if (document.visibilityState === "visible" && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) load(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });

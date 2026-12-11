@@ -109,6 +109,72 @@ const NOTES = NOTES_FROM_OMAR.concat([
   "You're sweeter than honey 🍯",
   "Busy little bee, don't forget to rest 🐝😴",
   "My favorite bumble bee in the whole world 🐝💕",
+  // more love from Omar
+  "I'm so lucky it's you 🍀💕",
+  "Every day with you in my life is my favorite day 🥰",
+  "If I could, I'd fill your bottle myself 💧😤",
+  "You're my peace, {n} 🤍",
+  "Thinking about you. As usual 🙈",
+  "Your laugh is my favorite sound in the world 🎶",
+  "You're the best thing that ever happened to me 💖",
+  "I'm proud of the woman you're becoming 🌷",
+  "Even from far away, I'm always on your team 📣",
+  "Close your eyes for a second. That was a hug from me 🤗",
+  "I miss your voice. Call me later? 📞💕",
+  "One day we'll drink our water together, same table, same city 🥹",
+  "You make ordinary days feel special ✨",
+  "You're so pretty today. And every day 😌💕",
+  "Nobody does cute like you, {n} 🐰",
+  "My heart does a little dance when I think of you 💃",
+  "You're my favorite notification 🔔💕",
+  "Being yours is my favorite thing 💍",
+  "You're home to me, {n} 🏡💕",
+  "Smile, {n}. Someone is crazy about you 😊",
+  "I'd choose you again. Every single time 💞",
+  "You + me = forever 🫶",
+  // gentle care
+  "Did you eat something yummy today? Tell me everything 😋",
+  "A glass of water now is a kiss from me later 😘💧",
+  "Take a little walk today, even 10 minutes. Fresh air looks good on you 🌤️",
+  "Phone down, shoulders down, deep breath. Better? 🌸",
+  "Don't skip lunch, {n}. I'll know 👀",
+  "Treat yourself to something sweet today. You deserve it 🧁",
+  "Your health is my favorite project 💪💕",
+  "Hydrated Heba is happy Heba, and happy Heba is my world 💧🌍",
+  "Remember: you can't pour from an empty cup. Fill yours first 🫖",
+  "Go to sleep early tonight, little bee. I mean it 😤🌙",
+  "Skin care, water, good food, prayers, and a nap. Perfect day recipe 📝",
+  // encouragement
+  "Whatever today brings, you can handle it 💪",
+  "You've survived 100% of your hard days so far. That's a perfect record 🏆",
+  "Mistakes are allowed. You're learning, not failing 🌱",
+  "I'm cheering the loudest for you, always 📣💖",
+  "Your best is enough. Even on the days your best looks different 🌷",
+  "One step at a time, {n}. You're getting there 👣",
+  "Be proud of how far you've come 🥹",
+  "You are capable of so many beautiful things ✨",
+  "Don't let a bad moment become a bad day. Breathe and start again 🌸",
+  "You're doing so much better than you give yourself credit for 💕",
+  // little Heba
+  "Little Heba deserves a snack and a cuddle right now 🍪🤗",
+  "Talk to yourself the way you'd talk to a little girl you love 🎀",
+  "Your inner child is so proud you're taking care of her 🧸",
+  "Play a song you love and dance a little. Little you would love that 💃",
+  "Drink your water like the cute little bee you are 🐝💧",
+  // faith
+  "May Allah fill your heart with peace today 🤲",
+  "Don't forget me in your duaa, and I won't forget you in mine 🤍",
+  "Allah is always closer than you think 🤍",
+  "Every small good deed counts. Allah sees them all 🌙",
+  // funny
+  "Warning: extremely cute girl detected 🚨😳",
+  "Water reminder from your personal hydration manager 💼💧",
+  "Breaking news: Heba is the cutest person alive. More at 9 📺",
+  "If you don't drink water, the bee will be sad 🐝😢",
+  "Studies show that 100% of Omars love Heba 📊",
+  "Your bottle called. It said it misses your lips 🥤😏",
+  "I'd fight a whole beehive for you 🐝⚔️",
+  "Fun fact: you're my favorite person. Not so fun fact: you're far 🥲",
 ]);
 const NOTES_MORNING = [
   "Good morning, {n} ☀️ Today is a new chance to be kind to yourself",
@@ -196,6 +262,8 @@ if (S && (!S.log || typeof S.log.water_ml !== "number")) S = null; // ignore sta
 let nick = pick(NICKS);
 let note = ""; // set once the notes are ready
 let omarNoteShown = null; // id of Omar's note shown this session
+const stickerShown = new Set(); // stickers already celebrated this session
+const STK = window.BBStickers;
 let tab = "today";
 let pending = 0;
 
@@ -258,6 +326,7 @@ async function api(body) {
     if (data.today && (pending <= 1 || body.action !== "log")) {
       S = data;
       store.set("heba.state", S);
+      setTimeout(celebrateNewStickers, 700);
     }
     return data;
   } finally {
@@ -565,13 +634,16 @@ function noteCard() {
       <div class="note-top">💌 New note from Omar <span class="new-badge">NEW</span></div>
       <p class="note-msg" id="noteMsg">${esc(ln.text)}</p>
       <div class="note-sign">— Omar 💌 · ${timeFmt(ln.at)}</div>
-    </section>`;
+    </section>
+    ${(S.omarNotes || []).length > 1 ? `<div style="text-align:center;margin:-6px 0 8px"><button class="note-more" data-act="omarNotes">💌 Read all ${S.omarNotes.length} notes Omar sent you</button></div>` : ""}`;
   }
+  const many = (S && S.omarNotes || []).length;
   return `<section class="note-card" data-act="note" aria-label="A little note for you">
     <div class="note-top">💌 A little note for you</div>
     <p class="note-msg" id="noteMsg">${esc(note)}</p>
     <div class="note-sign">— Omar 💌</div>
-  </section>`;
+  </section>
+  ${many ? `<div style="text-align:center;margin:-6px 0 8px"><button class="note-more" data-act="omarNotes">💌 Read all ${many} note${many === 1 ? "" : "s"} Omar sent you</button></div>` : ""}`;
 }
 
 function medsCard() {
@@ -770,6 +842,7 @@ function render(opts = {}) {
   const v = $("#view");
   if (tab === "today") v.innerHTML = viewToday();
   else if (tab === "history") v.innerHTML = viewHistory();
+  else if (tab === "stickers") v.innerHTML = viewStickers();
   else v.innerHTML = viewSettings();
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   if (opts.splash) { const g = $("#glass"); if (g) { g.classList.remove("splash"); void g.offsetWidth; g.classList.add("splash"); } }
@@ -879,6 +952,8 @@ document.addEventListener("click", (e) => {
   else if (act === "snack") openMealSheet("Snack");
   else if (act === "mealEdit") openMealSheet(null, Number(t.dataset.i));
   else if (act === "mood") log("mood", { mood: t.dataset.mood });
+  else if (act === "sticker") { const st = (S.stickers || []).find((x) => x.id === Number(t.dataset.id)); if (st) openStickerSheet(st, false); }
+  else if (act === "omarNotes") openOmarNotes();
   else if (act === "moodChange") log("mood", { mood: "" });
   else if (act === "prayer") {
     const p = t.dataset.p;
@@ -930,6 +1005,87 @@ document.addEventListener("click", (e) => {
       .catch(() => toast("Couldn't reach the server 🥺"));
   }
 });
+
+// ---------- stickers ----------
+function stickerDate(st) {
+  return new Date(st.created_at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+function stickerKind(st) { return String(st.kind).split("-")[0]; }
+
+function viewStickers() {
+  const list = (S.stickers || []);
+  const counts = {};
+  for (const st of list) counts[stickerKind(st)] = (counts[stickerKind(st)] || 0) + 1;
+  const collect = STK.KINDS.map((k) => `<div class="collect-item ${counts[k.type] ? "" : "locked"}">
+      ${STK.svg({ shape: k.shape, line1: "", line2: "" })}${k.label}${counts[k.type] ? ` <b>×${counts[k.type]}</b>` : ""}</div>`).join("");
+  const album = list.map((st) => `<button data-act="sticker" data-id="${st.id}">${STK.svg(st)}
+      <small class="${st.source === "omar" ? "from" : ""}">${st.source === "omar" ? "from Omar 💌" : stickerDate(st)}</small></button>`).join("");
+  return `
+  <header class="hello"><div class="when">My stickers</div><h1>${list.length ? `${list.length} sticker${list.length === 1 ? "" : "s"}, ${esc(nick)} ✨` : `Your album is waiting ✨`}</h1></header>
+  <section class="card"><div class="card-head"><h2>🌟 Collect them all</h2></div><div class="collect">${collect}</div>
+    <p class="muted tiny" style="text-align:center;margin:10px 0 0">Earn them by reaching your water goal, eating all your meals, praying all 5, and keeping your streaks going 🐝</p></section>
+  <section class="card">${album ? `<div class="album">${album}</div>` : `<p class="muted" style="text-align:center">Your first sticker is one glass of water away 💧</p>`}</section>`;
+}
+
+function openStickerSheet(st, isNew) {
+  const fromOmar = st.source === "omar";
+  const buttons = [{ html: STK.svg(st, "big-sticker"), onClick: () => false }];
+  if (isNew) buttons.push({ label: "Add to my album ✨", onClick: () => { play("pop"); } });
+  buttons.push({ label: "Save or share 📲", cls: isNew ? "set-btn" : "big-btn", onClick: () => {
+    STK.share(st).then((r) => { if (r === "downloaded") toast("Saved 📲"); }).catch(() => toast("Couldn't save it 🥺"));
+  } });
+  if (!fromOmar && !st.sent) {
+    buttons.push({ label: "Send it to Omar 💌", cls: "set-btn", onClick: () => {
+      st.sent = true;
+      api({ action: "stickerToOmar", id: st.id }).then(() => { hearts(["💌", "💕", "🐝"], 12); toast("Sent to Omar 💌 He's going to smile so much", 3200); })
+        .catch(() => toast("Couldn't send it 🥺 Try again"));
+    } });
+  } else if (st.sent) buttons.push({ html: `<p class="muted tiny">💌 You sent this one to Omar</p>`, onClick: () => false });
+  buttons.push({ label: isNew ? "Later" : "Close", cls: "link-btn" });
+  openSheet({
+    emoji: "",
+    title: isNew ? (fromOmar ? "Omar sent you a sticker! 💌" : "New sticker! 🎉") : (fromOmar ? `From Omar 💌 · ${stickerDate(st)}` : `You earned this on ${stickerDate(st)} ✨`),
+    text: isNew && !fromOmar ? stickerReason(st) : "",
+    buttons,
+  });
+}
+
+function stickerReason(st) {
+  const k = stickerKind(st);
+  return {
+    water: `You reached your water goal, ${nick}! 💧`, meals: "You ate all your meals today 😋", prayers: "All 5 prayers today, mashallah 🤍",
+    perfect: "A perfect day! Water, meals and everything 👑", streak: "Water goal 3 days in a row 🔥", week: "A whole week of water goals!! 🐝🏆",
+    welcome: "Welcome to Bumble Bee 💕", hello: "Surprise! Stickers are here. Earn more by taking care of yourself 🐝",
+  }[k] || "";
+}
+
+let celebrating = false;
+function celebrateNewStickers() {
+  if (!S || celebrating || !$("#sheet").hidden || $("#app").hidden) return;
+  const st = (S.stickers || []).filter((x) => !x.seen && !stickerShown.has(x.id)).pop(); // oldest unseen first
+  if (!st) return;
+  celebrating = true;
+  stickerShown.add(st.id);
+  hearts(st.source === "omar" ? ["💌", "💕", "💖"] : ["🌟", "✨", "💖", "🐝"], 18);
+  play("meal");
+  openStickerSheet(st, true);
+  api({ action: "stickersSeen", ids: [st.id] }).catch(() => {});
+  const waitClose = setInterval(() => {
+    if ($("#sheet").hidden) { clearInterval(waitClose); celebrating = false; setTimeout(celebrateNewStickers, 500); }
+  }, 400);
+}
+
+function openOmarNotes() {
+  const notes = (S.omarNotes || []);
+  openSheet({
+    emoji: "💌",
+    title: "All your notes from Omar",
+    buttons: [
+      { html: `<div class="notes-list">${notes.map((n) => `<div>${esc(n.text)}<small>${new Date(n.at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</small></div>`).join("")}</div>`, onClick: () => false },
+      { label: "Close", cls: "link-btn" },
+    ],
+  });
+}
 
 // ---------- bottom sheet ----------
 function openSheet({ emoji, title, text, buttons }) {
@@ -1012,6 +1168,8 @@ function askFromNotification(kind, params) {
     openMealSheet(["Breakfast", "Lunch", "Dinner"].includes(m) ? m : "Snack");
   } else if (kind === "note") {
     tab = "today"; render(); window.scrollTo({ top: 0 });
+  } else if (kind === "stickers") {
+    tab = "stickers"; render(); window.scrollTo({ top: 0 });
   } else if (kind === "prayer") {
     const prayer = params.get("p");
     if (!PRAYERS.includes(prayer) || S.log.prayers[prayer] || S.prayersPaused) return;

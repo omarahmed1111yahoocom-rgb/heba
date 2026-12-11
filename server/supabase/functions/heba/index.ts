@@ -3,7 +3,7 @@ import postgres from "npm:postgres@3.4.5";
 import {
   addDays, appDay, cleanSettings, DayLog, DEFAULT_SETTINGS, defaultsForTz, eventsForDay, expectedWaterMl, isPrayerPaused,
   MEAL_TYPES, MealEntry, messageFor, METHOD_NAMES, MOODS, normalizeMeals, pickNick, PRAYERS, PRIORITY, prayerTimes, ReminderEvent,
-  Settings, settingsOf, shouldSkip, urlFor, validTz,
+  Settings, settingsOf, shouldSkip, STICKER_SHAPES, stickersFor, urlFor, validTz,
 } from "./logic.ts";
 import { PushSubscriptionJSON, sendPush, Vapid } from "./webpush.ts";
 
@@ -67,7 +67,10 @@ async function state(dev: Device) {
     select day::text as day, water_ml, jsonb_array_length(meals) as meals, (select count(*) from jsonb_object_keys(prayers))::int as prayers,
       mood->>'mood' as mood
     from public.day_logs where device_id = ${dev.id} and day > ${addDays(today, -14)}::date order by day desc`;
-  const [note] = await sql`select id, text, at, read_at from public.love_notes where device_id = ${dev.id} order by at desc limit 1`;
+  const notes = await sql`select id, text, at, read_at from public.love_notes where device_id = ${dev.id} order by at desc limit 40`;
+  const note = notes[0];
+  const stickers = await sql`select id, kind, shape, line1, line2, source, created_at, seen_at is not null as seen,
+      sent_to_omar_at is not null as sent from public.stickers where device_id = ${dev.id} order by created_at desc limit 300`;
   return {
     today,
     tz: dev.tz,
@@ -80,6 +83,8 @@ async function state(dev: Device) {
     subscribed: !!dev.subscription,
     log: { water_ml: log.water_ml, drinks: log.drinks, meals: log.meals, prayers: log.prayers, meds: log.meds, mood: log.mood },
     latestNote: note ? { id: Number(note.id), text: note.text, at: new Date(note.at).toISOString(), read: !!note.read_at } : null,
+    omarNotes: notes.map((n) => ({ id: Number(n.id), text: n.text, at: new Date(n.at).toISOString() })),
+    stickers: stickers.map((x) => ({ ...x, id: Number(x.id), created_at: new Date(x.created_at).toISOString() })),
     omarCanSee: true,
     waterExpected: expectedWaterMl(today, settings, dev.tz, now),
     prayersPaused: isPrayerPaused(settings, today),
@@ -87,6 +92,21 @@ async function state(dev: Device) {
     tomorrowFajr: new Date(tomorrowFajr).toISOString(),
     history: hist,
   };
+}
+
+// ---------- stickers ----------
+async function addSticker(devId: string, st: { kind: string; shape: string; line1: string; line2: string }, source = "earned") {
+  await sql`insert into public.stickers (device_id, kind, shape, line1, line2, source)
+    values (${devId}, ${st.kind}, ${st.shape}, ${st.line1}, ${st.line2}, ${source}) on conflict (device_id, kind) do nothing`;
+}
+
+async function awardStickers(dev: Device, day: string) {
+  const s = settingsOf(dev.settings);
+  const log = await getLog(dev.id, day);
+  const rows = await sql`select day::text as day from public.day_logs where device_id = ${dev.id} and day > ${addDays(day, -61)}::date
+    and day <= ${day}::date and water_ml >= ${s.waterGoalMl}`;
+  const waterDays = new Set(rows.map((r) => r.day as string));
+  for (const st of stickersFor(day, s, log, waterDays)) await addSticker(dev.id, st);
 }
 
 // ---------- Omar's private page ----------
@@ -116,6 +136,9 @@ async function partnerView() {
   delete view.prayersPaused;
   delete (view.settings as Record<string, unknown>).prayerPauseUntil;
   view.lastSeen = (devices.find((d) => d.selected) as Record<string, unknown>)?.last_seen ?? null;
+  delete view.omarNotes;
+  // her break days stay private here too
+  view.stickers = (st.stickers as Record<string, unknown>[]).filter((x) => !(view.prayersHidden && String(x.kind).startsWith("prayers-"))).slice(0, 60);
   const notes = await sql`select id, text, at, read_at, push_status from public.love_notes where device_id = ${dev.id} order by at desc limit 15`;
   return json({ devices, heba: view, notes });
 }
@@ -126,6 +149,17 @@ async function handlePartner(body: Record<string, unknown>) {
   if (body.action === "partnerSelect" && typeof body.id === "string" && UUID.test(body.id)) {
     await sql`insert into public.config (key, value) values ('partner_device', ${body.id}) on conflict (key) do update set value = excluded.value`;
     configCache = null;
+    return partnerView();
+  }
+  if (body.action === "partnerSticker") {
+    const clean = (x: unknown) => typeof x === "string" ? x.replace(/[<>]/g, "").trim().slice(0, 24) : "";
+    const shape = (STICKER_SHAPES as readonly string[]).includes(body.shape as string) ? body.shape as string : "star";
+    const line1 = clean(body.line1), line2 = clean(body.line2);
+    if (!line1) return json({ error: "empty sticker" }, 400);
+    const { dev } = await partnerDevice();
+    if (!dev) return json({ error: "Heba hasn't opened the app yet" }, 404);
+    await addSticker(dev.id, { kind: `omar-${Date.now()}`, shape, line1, line2 }, "omar");
+    if (dev.subscription) await deliver(dev, "sticker", "💌 Omar sent you a sticker!", `${line1} ${line2}`.trim(), "./?do=stickers");
     return partnerView();
   }
   if (body.action === "partnerNote") {
@@ -154,6 +188,8 @@ async function handleApi(body: Record<string, unknown>) {
     const dev = await getDevice(body.device);
     if (dev) {
       await sql`update public.devices set last_seen = now(), tz = ${tz} where id = ${dev.id}`;
+      const [{ n }] = await sql`select count(*)::int as n from public.stickers where device_id = ${dev.id}`;
+      if (n === 0) await addSticker(dev.id, { kind: "hello-stickers", shape: "star", line1: "شطورة", line2: "يا هبة" });
       return json(await state({ ...dev, tz }));
     }
     // Not saved until she actually does something, so link-preview bots don't fill the table.
@@ -181,6 +217,7 @@ async function handleApi(body: Record<string, unknown>) {
       return json({ error: "bad subscription" }, 400);
     }
     await sql`update public.devices set subscription = ${sql.json(sub)}, last_tick = now() where id = ${dev.id}`;
+    await addSticker(dev.id, { kind: "welcome", shape: "heart", line1: "نورتي", line2: "يا هبة" });
     return json(await state({ ...dev, subscription: sub }));
   }
 
@@ -229,6 +266,7 @@ async function handleApi(body: Record<string, unknown>) {
     } else {
       return json({ error: "bad log" }, 400);
     }
+    await awardStickers(dev, day);
     return json(await state(dev));
   }
 
@@ -244,6 +282,17 @@ async function handleApi(body: Record<string, unknown>) {
     await sql`update public.devices set settings = ${sql.json(settings)}, lat = ${lat}, lon = ${lon}, place = ${place}, method = ${method}
       where id = ${dev.id}`;
     return json(await state({ ...dev, settings, lat, lon, place, method }));
+  }
+
+  if (action === "stickersSeen" && Array.isArray(body.ids)) {
+    const ids = (body.ids as unknown[]).filter((x) => typeof x === "number").slice(0, 50) as number[];
+    if (ids.length) await sql`update public.stickers set seen_at = now() where device_id = ${dev.id} and id in ${sql(ids)} and seen_at is null`;
+    return json(await state(dev));
+  }
+
+  if (action === "stickerToOmar" && typeof body.id === "number") {
+    await sql`update public.stickers set sent_to_omar_at = now() where device_id = ${dev.id} and id = ${body.id}`;
+    return json(await state(dev));
   }
 
   if (action === "noteRead") {
