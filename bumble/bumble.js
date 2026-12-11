@@ -169,11 +169,13 @@
     wave: (t) => [6, -100 + Math.sin(t * 13) * 24],
     up: (t) => [70 + Math.sin(t * 9) * 10, -70 + Math.sin(t * 9 + 1) * 10],
     stretch: () => [96, -96],
+    open: (t) => [52 + Math.sin(t * 3) * 4, -52 - Math.sin(t * 3) * 4],
   };
 
   class Bee {
     constructor(opts = {}) {
       this.size = opts.size || 82;                         // CSS px width
+      this.artOpts = opts.art || {};
       this.w = this.size;
       this.h = (this.size * VB.h) / VB.w;
       this.s = this.size / VB.w;                           // px per viewBox unit
@@ -203,8 +205,11 @@
       this.prevPos = { x: this.x, y: this.y };
       this.resting = false;
       // pose targets and their eased values
-      this.tgt = { turn: 0, cloud: 0, cap: 0, sizeK: 1, arms: "rest", tilt: 0, phones: 0, sweat: 0, bang: 0 };
-      this.P = { turn: 0, cloud: 0, cap: 0, sizeK: 1, armL: 0, armR: 0, tilt: 0, leanA: 0, leanX: 0, leanY: 0, phones: 0, sweat: 0, bang: 0 };
+      this.tgt = { turn: 0, cloud: 0, cap: 0, sizeK: 1, arms: "rest", tilt: 0, phones: 0, sweat: 0, bang: 0, glasses: 0 };
+      this.P = { turn: 0, cloud: 0, cap: 0, sizeK: 1, armL: 0, armR: 0, tilt: 0, leanA: 0, leanX: 0, leanY: 0, phones: 0, sweat: 0, bang: 0, glasses: 0 };
+      this.follow = null;                                  // () => {x, y, speed} to chase something
+      this.gazeFn = null;                                  // hobbies can steer his eyes
+      this.calm = 0;                                       // 1 = calm (prayer time)
       this.armFn = null;                                   // hobbies drive his arms
       this.armAngles = [0, 0];
       this.headBob = 0; this.bodyBob = 0;
@@ -224,7 +229,7 @@
     build() {
       const layer = document.createElement("div");
       layer.className = "bb-layer";
-      layer.innerHTML = `<div class="bb-shadow"></div><div class="bb-root"><div class="bb-flip">${ART.build()}</div><div class="bb-hit" aria-label="Bumble the bee"></div></div><div class="bb-bedfront" hidden></div><div class="bb-fxl"></div><button class="bb-music" type="button" hidden aria-label="Play Bumble's tune">♪</button>`;
+      layer.innerHTML = `<div class="bb-shadow"></div><div class="bb-root"><div class="bb-flip">${ART.build(this.artOpts)}</div><div class="bb-hit" aria-label="Bumble the bee"></div></div><div class="bb-bedfront" hidden></div><div class="bb-fxl"></div><button class="bb-music" type="button" hidden aria-label="Play Bumble's tune">♪</button>`;
       document.body.appendChild(layer);
       this.layer = layer;
       this.root = layer.querySelector(".bb-root");
@@ -250,7 +255,7 @@
         cheeks: qa(".bb-cheek"), blushLines: q(".bb-blushlines"), brows: q(".bb-brows"),
         mouths: qa(".bb-mouth"), zzz: q(".bb-zzz"), zs: qa(".bb-z"), hearts: q(".bb-hearts"), hs: qa(".bb-fxheart"),
         stars: q(".bb-stars"), ss: qa(".bb-star"), prop: q(".bb-prop"), arms: qa(".bb-arm"), cap: q(".bb-cap"), cloud: q(".bb-cloud"),
-        phones: q(".bb-phones"), sweat: q(".bb-sweat"), bang: q(".bb-bang"), propsTop: q(".bb-props-top"),
+        phones: q(".bb-phones"), sweat: q(".bb-sweat"), bang: q(".bb-bang"), propsTop: q(".bb-props-top"), glasses: q(".bb-glasses"),
       };
       this.el.mouths.forEach((m) => (this.mouthW[m.dataset.m] = m.dataset.m === "smile" ? 1 : 0));
     }
@@ -321,7 +326,7 @@
       P.cap = ease(P.cap, TG.cap, dt, 6);
       P.sizeK = ease(P.sizeK, TG.sizeK, dt, 5);
       P.tilt = ease(P.tilt, TG.tilt, dt, 5);
-      P.phones = ease(P.phones, TG.phones, dt, 7); P.sweat = ease(P.sweat, TG.sweat, dt, 5); P.bang = ease(P.bang, TG.bang, dt, 14);
+      P.phones = ease(P.phones, TG.phones, dt, 7); P.sweat = ease(P.sweat, TG.sweat, dt, 5); P.bang = ease(P.bang, TG.bang, dt, 14); P.glasses = ease(P.glasses, TG.glasses, dt, 8);
       const [aL, aR] = this.armFn ? this.armFn(t) : (ARM_POSES[TG.arms] || ARM_POSES.rest)(t);
       P.armL = ease(P.armL, aL, dt, 10); P.armR = ease(P.armR, aR, dt, 10);
 
@@ -333,6 +338,14 @@
       } else if (this.carried) {
         this.x = ease(this.x, this.carried.x, dt, 20);
         this.y = ease(this.y, this.carried.y, dt, 20);
+      } else if (this.follow) {
+        const f = this.follow();
+        if (f) {
+          this.x = ease(this.x, f.x, dt, f.speed || 4);
+          this.y = ease(this.y, f.y, dt, f.speed || 4);
+          if (Math.abs(this.vel.x) > 60) this.facing = this.vel.x > 0 ? -1 : 1;
+        }
+        flying = 1;
       } else if (this.tossed) {
         const S = this.tossed;
         this.x += S.vx * dt; this.y += S.vy * dt;
@@ -370,7 +383,7 @@
       this.prevPos.x = this.x; this.prevPos.y = this.y;
 
       // ── body: hover, lean, wiggle, spin, dangle, size ──
-      const hov = (rm ? 0.25 : E.hover) * (this.carried || this.anchor ? 0.3 : 1);
+      const hov = (rm ? 0.25 : E.hover) * (this.carried || this.anchor ? 0.3 : 1) * (1 - 0.5 * this.calm);
       const hx = Math.sin(t * 0.93) * 1.8 * hov;
       let hy = Math.sin(t * 1.85) * 3.4 * hov + (name === "happy_squint" && !this.carried ? -Math.abs(Math.sin(t * 4.2)) * 2.5 : 0) + this.bodyBob;
       let spinA = 0;
@@ -413,7 +426,7 @@
 
       // ── wings ──
       const wingK = this.anchor ? 0 : 1;
-      const freq = (1.5 + 4.5 * E.wing + this.flyAmt * 7) * (rm ? 0.5 : 1);
+      const freq = (1.5 + 4.5 * E.wing + this.flyAmt * 7) * (rm ? 0.5 : 1) * (1 - 0.35 * this.calm);
       this.wingPhase = (this.wingPhase || 0) + dt * freq * Math.PI * 2;
       const amp = (2 + 14 * E.wing + this.flyAmt * 16) * (rm ? 0.4 : 1) * (0.25 + 0.75 * wingK);
       const fold = (1 - wingK) * 22;
@@ -431,6 +444,9 @@
         const m = Math.min(1, d / 150);
         this.lookTarget.x = (dx / d) * m * this.faceX;
         this.lookTarget.y = (dy / d) * m;
+      } else if (this.gazeFn) {
+        const g = this.gazeFn(t);
+        this.lookTarget.x = g[0] * this.faceX; this.lookTarget.y = g[1];
       } else if (T.gaze) {
         this.lookTarget.x = T.gaze[0]; this.lookTarget.y = T.gaze[1];
       } else {
@@ -444,7 +460,7 @@
         this.lookTarget.x = glancing ? g.x : 0;
         this.lookTarget.y = glancing ? g.y : 0;
       }
-      if (this.flight && !this.carried) { this.lookTarget.x = -this.facing * 0.7; this.lookTarget.y = 0.1; }
+      if (this.flight && !this.carried && !this.gazeFn) { this.lookTarget.x = -this.facing * 0.7; this.lookTarget.y = 0.1; }
       if (this.carried) { this.lookTarget.x = 0; this.lookTarget.y = -0.6; }
       this.look.x = ease(this.look.x, this.lookTarget.x, dt, 11);
       this.look.y = ease(this.look.y, this.lookTarget.y, dt, 11);
@@ -458,6 +474,7 @@
       this.el.face.setAttribute("transform", `translate(${(tn * 60).toFixed(2)} 0) translate(92 108) scale(${(1 - 0.32 * Math.abs(tn)).toFixed(3)} 1) translate(-92 -108)`);
       this.el.cap.setAttribute("opacity", P.cap.toFixed(2));
       this.el.phones.setAttribute("opacity", P.phones.toFixed(2));
+      this.el.glasses.setAttribute("opacity", P.glasses.toFixed(2));
       this.el.sweat.setAttribute("opacity", (P.sweat * (0.75 + 0.25 * Math.sin(t * 4))).toFixed(2));
       if (P.sweat > 0.02) this.el.sweat.setAttribute("transform", `translate(0 ${(Math.sin(t * 3) * 1.5).toFixed(2)})`);
       this.el.bang.setAttribute("opacity", P.bang.toFixed(2));
@@ -626,11 +643,12 @@
     arrive() {
       const bee = this.bee;
       if (store.get(ASLEEP_KEY) === "1" && BED() && BED().rect()) { this.sleepNow(true); return; }
+      if (window.BumbleLife && window.BumbleLife.arrive(this)) return;
       const spot = this.findSpot({ prefer: this.home() });
       if (!spot) return;
       if (window.BumbleHobbies && Math.random() < 0.45) {
         bee.x = spot.x; bee.y = spot.y; bee.resting = true; bee.hit.style.pointerEvents = "auto";
-        this.startHobby(this.pickHobby(), true);
+        this.startHobby(this.pickHobby(true), true);
         return;
       }
       bee.x = innerWidth + 20; bee.y = spot.y - 60;
@@ -680,6 +698,7 @@
     validate(reason) {
       const bee = this.bee;
       if (bee.flight || this.paused || (this.mode !== "idle" && this.mode !== "hobby")) return;
+      if (this.mode === "hobby" && this.hobby && (this.hobby.impl.moves || bee.follow)) return;   // short trips (bottle, butterfly…) are allowed over the page
       const [cx, cy] = bee.center();
       const blocked = Spots.blocked(bee.x, bee.y, bee.w, bee.h, this.ignoreEls());
       const off = bee.x > innerWidth - bee.w * 0.45 || bee.y > innerHeight - bee.h * 0.6 || bee.y < -bee.h * 0.3 || bee.x < -bee.w * 0.55;
@@ -687,7 +706,7 @@
       let spot = null;
       if (move) {
         spot = this.findSpot({ prefer: reason === "tab" ? this.home() : [cx, cy], near: [cx, cy] });
-      } else if (reason === "scroll" || reason === "change") {
+      } else if ((reason === "scroll" || reason === "change") && this.mode === "idle") {
         const S = Spots.scan(this.ignoreEls());
         this.lastScan = S;
         const here = Spots.coverage(S, bee.x, bee.y, bee.w, bee.h);
@@ -705,15 +724,24 @@
     },
 
     // ── particles: hearts + sparkles that float up from him ──
-    particle(kind, x, y) {
+    particle(kind, x, y, opts = {}) {
       const d = document.createElement("div");
       d.className = "bb-p bb-p-" + kind;
-      const dx = rand(-22, 22);
+      const dx = opts.dx ?? rand(-22, 22);
       d.style.left = x + "px"; d.style.top = y + "px";
       d.style.setProperty("--dx", dx.toFixed(0) + "px");
+      if (opts.dy != null) d.style.setProperty("--dy", opts.dy.toFixed(0) + "px");
+      if (kind === "bubble") { const sz = rand(9, 17); d.style.width = d.style.height = sz + "px"; d.innerHTML = `<i></i>`; this.bee.fxl.appendChild(d); d.addEventListener("animationend", () => d.remove()); setTimeout(() => d.remove(), 3000); return; }
+      if (kind === "drop") d.style.setProperty("--dy", rand(-6, 22).toFixed(0) + "px");
       if (kind === "dust") d.style.setProperty("--dx", (-24 - rand(0, 20)).toFixed(0) + "px");
       d.innerHTML = kind === "note"
         ? `<svg viewBox="0 0 16 18" width="16" height="18"><path d="M6 2 L14 0 V11.5 A3 2.6 0 1 1 12 9.2 V4.2 L8 5.2 V13.5 A3 2.6 0 1 1 6 11.2Z" fill="${rand(0, 1) < 0.5 ? "#B79CFF" : "#FF8FB4"}" stroke="#2C221E" stroke-width="1"/></svg>`
+        : kind === "drop"
+        ? `<svg viewBox="-4 -5 8 10" width="8" height="10"><path d="M0 -4 C -3 0, -3 3.5, 0 4 C 3 3.5, 3 0, 0 -4Z" fill="#BDEBFF" stroke="#7FB7E6" stroke-width=".8"/></svg>`
+        : kind === "puff"
+        ? `<svg viewBox="-10 -10 20 20" width="22" height="22"><circle r="8" fill="#F1EAFF" stroke="#CBB8FF" stroke-width="1.2"/></svg>`
+        : kind === "bigheart"
+        ? `<svg viewBox="-8 -8 16 15" width="26" height="24"><path d="M0 5 C-7 0 -6 -6 -2.6 -6 C-1.2 -6 -0.3 -5 0 -3.8 C0.3 -5 1.2 -6 2.6 -6 C6 -6 7 0 0 5Z" fill="#FF6F9C" stroke="#2C221E" stroke-width=".8"/></svg>`
         : kind === "dust"
         ? `<svg viewBox="-6 -6 12 12" width="12" height="12"><circle r="4.5" fill="#FFE7A8" stroke="#E0B25A" stroke-width="1"/></svg>`
         : kind === "heart"
@@ -804,6 +832,7 @@
       const now = performance.now();
       this.taps = now - (this.lastTap || 0) < 520 ? (this.taps || 0) + 1 : 1;
       this.lastTap = now;
+      if (window.BumbleLife) window.BumbleLife.count("taps");
       if (this.taps >= 5) { this.sulk(); return; }
       bee.wiggle(this.taps % 2 ? 1 : -1);
       SND().giggle(this.taps);
@@ -834,6 +863,8 @@
       const bee = this.bee;
       if (this.mode === "hobby") this.stopHobby();
       this.mode = "hug";
+      if (window.BumbleLife) window.BumbleLife.count("hugs");
+      if (this.askedHugAt && performance.now() - this.askedHugAt < 9000) { this.askedHugAt = 0; this.burst("heart", 3); SND().forgive(); }
       bee.force("hug");
       bee.lean = { x, y };
       SND().purrStart();
@@ -856,6 +887,7 @@
       const bee = this.bee;
       if (this.mode === "hobby") this.stopHobby();
       this.mode = "pet";
+      if (window.BumbleLife) window.BumbleLife.count("pets");
       bee.force("happy_squint");
       SND().trill();
       this.petAt = performance.now();
@@ -1000,9 +1032,18 @@
     },
 
     // ── hobbies ──
-    pickHobby() {
-      const names = Object.keys(window.BumbleHobbies || {}).filter((n) => typeof window.BumbleHobbies[n] === "object" && n !== this.lastHobby);
-      return names[Math.floor(rand(0, names.length))];
+    pickHobby(caught) {
+      const H = window.BumbleHobbies || {};
+      const ok = Object.keys(H).filter((n) => {
+        const h = H[n];
+        if (typeof h !== "object" || h.special || n === this.lastHobby || !((h.weight ?? 1) > 0)) return false;
+        if (caught && h.caughtOk === false) return false;
+        if (this.quiet && h.loud) return false;
+        try { return !h.canStart || h.canStart(this); } catch { return false; }
+      });
+      let total = ok.reduce((a, n) => a + (H[n].weight ?? 1), 0), r = rand(0, total);
+      for (const n of ok) { r -= H[n].weight ?? 1; if (r <= 0) return n; }
+      return ok[0];
     },
     startHobby(name, caught) {
       const H = window.BumbleHobbies, impl = H && H[name];
@@ -1010,10 +1051,11 @@
       const bee = this.bee;
       this.mode = "hobby";
       this.lastHobby = name;
-      const h = (this.hobby = { name, impl, bee, ctl: this, snd: SND(), layer: bee.el.propsTop, t: 0, phase: "doing", caught: !!caught, dur: caught ? 8 : rand(14, 22) });
+      const h = (this.hobby = { name, impl, bee, ctl: this, snd: SND(), layer: bee.el.propsTop, t: 0, phase: "doing", caught: !!caught,
+        dur: impl.dur ? (typeof impl.dur === "function" ? impl.dur(caught) : impl.dur) : caught ? 8 : rand(14, 22) });
       bee.el.propsTop.innerHTML = "";
-      bee.force(impl.face);
-      bee.armFn = (t) => impl.arms(h, t);
+      if (impl.face) bee.force(impl.face);
+      bee.armFn = impl.arms ? (t) => impl.arms(h, t) : null;
       impl.start(h);
       bee.emit("hobby", name);
       return true;
@@ -1038,18 +1080,28 @@
       const h = this.hobby, bee = this.bee;
       if (!h || h.phase === "finale") return;
       h.phase = "finale";
-      bee.force("happy_squint");
+      bee.force(h.impl.finaleFace || "happy_squint");
       const ms = h.impl.finale(h) || 1500;
-      this.burst("spark", 3);
+      if (!h.impl.quietFinale) this.burst("spark", 3);
       this.later(ms, () => { if (this.hobby === h) this.endHobby(wave); });
     },
     endHobby(wave) {
+      const moved = this.hobby && this.hobby.impl.moves;
       this.stopHobby();
+      if (moved) this.goHome(wave);
       this.mode = "idle";
       this.lastHobbyEnd = performance.now();
       this.lastActive = performance.now();
       this.idleWait = rand(35000, 70000);
-      if (wave) this.wave();
+      if (wave && !moved) this.wave();
+    },
+    // after a hobby that took him somewhere (bottle, butterfly…): back to a safe spot
+    goHome(wave) {
+      const bee = this.bee;
+      bee.follow = null;
+      const [cx, cy] = bee.center();
+      const spot = this.findSpot({ prefer: this.home(), near: [cx, cy] });
+      if (spot) bee.flyTo(spot.x, spot.y, { kind: "fly", onLand: () => { if (wave) this.later(150, () => this.wave()); } });
     },
     // stop right away (she grabbed him, tucked him in, or the page changed under him)
     stopHobby() {
@@ -1058,8 +1110,10 @@
       this.hobby = null;
       h.impl.end && h.impl.end(h);
       bee.el.propsTop.innerHTML = "";
-      bee.armFn = null; bee.headBob = 0; bee.bodyBob = 0;
-      bee.tgt.phones = 0; bee.tgt.sweat = 0; bee.tgt.bang = 0;
+      bee.armFn = null; bee.headBob = 0; bee.bodyBob = 0; bee.gazeFn = null; bee.lean = null;
+      bee.tgt.phones = 0; bee.tgt.sweat = 0; bee.tgt.bang = 0; bee.tgt.glasses = 0; bee.tgt.arms = "rest";
+      if (bee.tgt.tilt && bee.tgt.tilt !== -8) { bee.tgt.tilt = 0; }
+      if (h.impl.moves) { bee.follow = null; }
       bee.force(null);
       this.showMusic(false);
       if (this.mode === "hobby") this.mode = "idle";
@@ -1091,7 +1145,8 @@
       if (!bee.music.hidden) { bee.music.style.left = (bee.x + bee.w * 0.02).toFixed(1) + "px"; bee.music.style.top = (bee.y + bee.h * 0.06).toFixed(1) + "px"; }
       const now = performance.now();
       if (this.mode === "idle" && !bee.flight && bee.resting && !this.paused && window.BumbleHobbies &&
-          now - this.lastActive > this.idleWait && now - (this.lastHobbyEnd ?? -1e9) > 45000) this.startHobby(this.pickHobby(), false);
+          now - this.lastActive > this.idleWait && now - (this.lastHobbyEnd ?? -1e9) > 45000 && !this.quiet) this.startHobby(this.pickHobby(), false);
+      if (window.BumbleLife) window.BumbleLife.tick(this, dt);
       const asleep = this.mode === "asleep" && bee.anchor;
       const r = asleep ? BED() && BED().rect() : null;
       if (r) {
@@ -1142,7 +1197,9 @@
         scrollT = setTimeout(() => { this.scrolling = false; if (bee.resting || this.mode === "asleep") bee.hit.style.pointerEvents = "auto"; this.validate("scroll"); }, 160);
       }, { passive: true });
       const mo = new MutationObserver((list) => {
-        if (list.every((m) => m.target.closest && m.target.closest(".bb-layer, .bb-dev, .bb-map, .bb-bed"))) return;
+        const ours = (n) => n.nodeType !== 1 || (n.classList && (n.classList.contains("bb-layer") || n.classList.contains("bb-map")));
+        if (list.every((m) => (m.target.closest && m.target.closest(".bb-layer, .bb-dev, .bb-map, .bb-bed")) ||
+          (m.type === "childList" && [...m.addedNodes, ...m.removedNodes].every(ours)))) return;
         if (BED()) BED().ensure();
         const sh = document.getElementById("sheet");
         this.sheetOpen = !!(sh && !sh.hidden);
@@ -1157,8 +1214,9 @@
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) { this.hiddenAt = Date.now(); SND().purrStop(); SND().humStop(); this.musicLabel(); return; }
         this.validate("back");
+        if (window.BumbleLife && this.mode === "idle" && window.BumbleLife.onReturn(this)) return;
         if (this.mode === "idle" && this.hiddenAt && Date.now() - this.hiddenAt > 30000) {
-          if (window.BumbleHobbies && Math.random() < 0.5) this.startHobby(this.pickHobby(), true);
+          if (window.BumbleHobbies && Math.random() < 0.5 && !this.quiet) this.startHobby(this.pickHobby(true), true);
           else this.later(500, () => this.wave());
         }
       });

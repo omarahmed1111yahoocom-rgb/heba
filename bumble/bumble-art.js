@@ -253,9 +253,18 @@
         <g class="bb-mouth" data-m="grit" opacity="0"><rect x="-6.5" y="-2.5" width="13" height="6" rx="2.4" fill="#fff" stroke="${INK}" stroke-width="2.2"/><path d="M-2.2 -2 v5 M2.2 -2 v5" stroke="${INK}" stroke-width="1.2"/></g>
         <ellipse class="bb-mouth" data-m="sip" cx="0" cy="0.5" rx="2.2" ry="2" fill="#7A2E33" stroke="${INK}" stroke-width="2" opacity="0"/>
         <g class="bb-mouth" data-m="tongue" opacity="0"><path d="M-5.5 -0.5 Q0 4.5 5.5 -0.5" fill="none" stroke="${INK}" stroke-width="2.5"/><path d="M1.6 1.4 q1.6 4.6 4.6 2 q-0.4 -2.6 -1.8 -3.6Z" fill="#FF8FA8" stroke="${INK}" stroke-width="1.3"/></g>
+        <g class="bb-mouth" data-m="kiss" opacity="0"><path d="M-1.5 -3.5 Q3.5 -3.5 1.2 -0.5 Q4.2 2.6 -1.5 3.6" fill="none" stroke="${INK}" stroke-width="2.4"/></g>
         <path class="bb-mouth" data-m="cat" d="M-6 0 Q-3 4 0 0.6 Q3 4 6 0" fill="none" stroke="${INK}" stroke-width="2.5" opacity="0"/>
       </g>
+        <g class="bb-glasses" opacity="0" fill="none" stroke="${INK}" stroke-width="2.6">
+          <circle cx="${G.eyes[0].x}" cy="${G.eyes[0].y}" r="17" fill="rgba(255,255,255,.18)"/><circle cx="${G.eyes[1].x}" cy="${G.eyes[1].y}" r="17" fill="rgba(255,255,255,.18)"/>
+          <path d="M89 99 Q92 95.5 94.5 99"/><path d="M55.5 99 L46 95 M128 99 L137 95"/>
+          <path d="M62 92 q4 -4 9 -4 M100 92 q4 -4 9 -4" stroke="#fff" stroke-width="2" opacity=".8"/>
+        </g>
       </g></g>
+      ${opts.bow ? `<g class="bb-bow" transform="translate(64 60) rotate(-18)">
+        <path d="M0 0 C -10 -12, -22 -4, -16 6 C -12 12, -4 6, 0 0Z M0 0 C 10 -12, 22 -4, 16 6 C 12 12, 4 6, 0 0Z" fill="#FF8FB4" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle r="4.6" fill="#FF6F9C" stroke="${INK}" stroke-width="2.2"/></g>` : ""}
       <g class="bb-phones" opacity="0">
         <path d="M44 100 C 40 50, 144 50, 140 100" fill="none" stroke="${INK}" stroke-width="8.5" stroke-linecap="round"/>
         <path d="M44 100 C 40 50, 144 50, 140 100" fill="none" stroke="#FF8FB4" stroke-width="4.6" stroke-linecap="round"/>
@@ -320,6 +329,12 @@
     vibe:         { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 1, eyeScale: 1,    pupil: 1,    mouth: "smile",  cheeks: 0.5,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: -6,  antCurl: -6,  hover: 0.7, wing: 0.9,  z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: null },
     sipping:      { lidTop: 0.1,  lidBottom: 0.3,  lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1.05, mouth: "sip",    cheeks: 0.7,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: 4,   antCurl: 0,   hover: 0.6, wing: 0.7,  z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: [0, 0.2] },
     tidy:         { lidTop: 0.12, lidBottom: 0.05, lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "smile",  cheeks: 0.4,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: 0,   antCurl: 0,   hover: 0.6, wing: 0.7,  z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: [-0.6, 0.7] },
+    excited:      { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 0, eyeScale: 1.1,  pupil: 1.25, mouth: "open",   cheeks: 0.5,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: -16, antCurl: -10, hover: 1.4, wing: 1.6,  z: 0, hearts: 0, stars: 0, extraShine: 1, gaze: null },
+    reading:      { lidTop: 0.16, lidBottom: 0.06, lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "smile",  cheeks: 0.35, blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: 0,   antCurl: -4,  hover: 0.4, wing: 0.5,  z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: null },
+    blow:         { lidTop: 0.1,  lidBottom: 0.2,  lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "o",      cheeks: 0.8,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: -4,  antCurl: 0,   hover: 0.6, wing: 0.8,  z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: [0.5, -0.3] },
+    kiss:         { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 1, eyeScale: 1,    pupil: 1,    mouth: "kiss",   cheeks: 1,    blush: 1, brows: 0, tears: 0, spiral: 0, antSpread: -14, antCurl: -28, hover: 0.8, wing: 1,    z: 0, hearts: 1, stars: 0, extraShine: 0, gaze: null },
+    hopeful:      { lidTop: 0,    lidBottom: 0,    lidTilt: 6,  squint: 0, eyeScale: 1.08, pupil: 1.2,  mouth: "o",      cheeks: 0.4,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: -8,  antCurl: -6,  hover: 0.7, wing: 0.8,  z: 0, hearts: 0, stars: 0, extraShine: 1, gaze: [-0.9, 0] },
+    whisper:      { lidTop: 0.1,  lidBottom: 0.25, lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "o",      cheeks: 0.7,  blush: 0.3, brows: 0, tears: 0, spiral: 0, antSpread: -10, antCurl: -16, hover: 0.5, wing: 0.6, z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: [-0.95, 0.15] },
   };
   const ALIASES = { happy: "happy_squint", sad: "sad_puppy", sleep: "sleepy" };
 

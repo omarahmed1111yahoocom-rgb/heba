@@ -28,7 +28,8 @@
   };
   ["pointerdown", "touchend", "click"].forEach((ev) => addEventListener(ev, unlock, { capture: true, passive: true }));
 
-  const ready = () => enabled() && ctx && ctx.state === "running";
+  let quiet = false;   // prayer time: no sounds at all
+  const ready = () => enabled() && !quiet && ctx && ctx.state === "running";
   const T = () => ctx.currentTime + 0.005;
 
   function env(g, t, vol, attack, hold, release) {
@@ -113,6 +114,17 @@
     proud() { tone({ type: "triangle", f0: 520, f1: 780, dur: 0.12, vol: 0.11 }); tone({ type: "triangle", f0: 780, f1: 1180, dur: 0.16, vol: 0.11, at: 0.14 }); },
     slurp() { noise({ dur: 0.35, vol: 0.04, f0: 900, f1: 2400, q: 3, attack: 0.04 }); tone({ f0: 500, f1: 900, dur: 0.25, vol: 0.03, at: 0.05 }); },
     ahh() { tone({ f0: 700, f1: 520, dur: 0.45, vol: 0.09, vib: 6, rate: 5, attack: 0.05 }); },
+    whisper() { for (let i = 0; i < 3; i++) noise({ dur: 0.08, vol: 0.02, f0: 4200, f1: 3800, q: 2, attack: 0.01, release: 0.05, at: i * 0.12 }); },
+    bottleGiggle() { [1.7, 1.9, 2.1].forEach((p, i) => tone({ f0: 900 * p, f1: 1300 * p, dur: 0.05, vol: 0.06, at: i * 0.07 })); },
+    mwah() { tone({ f0: 320, f1: 900, dur: 0.07, vol: 0.12 }); noise({ dur: 0.05, vol: 0.05, f0: 2500, at: 0.06 }); },
+    pageFlip() { noise({ dur: 0.14, vol: 0.035, f0: 1800, f1: 3200, q: 0.8, attack: 0.02, release: 0.06 }); },
+    blowBubble() { noise({ dur: 0.4, vol: 0.03, f0: 700, f1: 500, q: 0.5, type: "lowpass", attack: 0.08 }); },
+    pop() { tone({ f0: 1400, f1: 300, dur: 0.05, vol: 0.12 }); noise({ dur: 0.04, vol: 0.05, f0: 3000 }); },
+    bonk() { tone({ type: "triangle", f0: 700, f1: 520, dur: 0.07, vol: 0.13 }); tone({ f0: 1200, f1: 1150, dur: 0.18, vol: 0.05, at: 0.05, vib: 30, rate: 18 }); },
+    ting(n = 1) { tone({ f0: 1800 + n * 220, f1: 1900 + n * 220, dur: 0.08, vol: 0.06, release: 0.25 }); },
+    poof() { noise({ dur: 0.35, vol: 0.06, f0: 900, f1: 300, q: 0.6, attack: 0.01 }); S.sparkle(); },
+    hic() { tone({ type: "triangle", f0: 820, f1: 1350, dur: 0.05, vol: 0.11 }); noise({ dur: 0.04, vol: 0.03, f0: 2000 }); },
+    eep() { tone({ f0: 1300, f1: 1700, dur: 0.07, vol: 0.08 }); },
     // soft hummed tune (voice-like, no instruments) + light rain, only when she asks for it
     humStart() {
       if (!ready() || S.hum) return;
@@ -183,6 +195,8 @@
       p.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
       p.nodes.forEach((o) => o.stop(t + 0.35));
     },
+    setQuiet(q) { quiet = !!q; if (q) { S.purrStop(); S.humStop(); } },
+    get quiet() { return quiet; },
     get context() { return ctx; },
     get master() { return master; },
     ready,

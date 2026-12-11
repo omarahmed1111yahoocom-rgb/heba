@@ -50,6 +50,26 @@
           <button data-hobby="tidying">🧹 Tidy</button>
           <button data-d="catch">👀 Catch him</button>
         </div>
+        <div class="bb-dev-row">
+          <button data-hobby="bottle">💧 Bottle</button>
+          <button data-hobby="butterfly">🦋 Butterfly</button>
+          <button data-hobby="reading">📖 Book</button>
+          <button data-hobby="bubbles">🫧 Bubbles</button>
+          <button data-hobby="juggling">🟡 Juggle</button>
+          <button data-hobby="watering">🌱 Flower</button>
+          <button data-hobby="magic">🎩 Magic</button>
+        </div>
+        <div class="bb-dev-row">
+          <button data-hobby="cousin">🐝 Cousin</button>
+          <button data-hobby="stuck">🙃 Stuck</button>
+          <button data-hobby="hiccups">😮 Hiccups</button>
+          <button data-hobby="kiss">😘 Kiss</button>
+          <button data-hobby="heartdraw">💗 Heart</button>
+          <button data-hobby="askhug">🤗 Ask hug</button>
+          <button data-hobby="welcomeBack">🚪 Welcome back</button>
+          <button data-hobby="gentle">🌷 Gentle</button>
+          <button data-hobby="milestone">🎉 7 days</button>
+        </div>
         <div class="bb-dev-info" id="bbInfo">Fake data · touch anywhere and he looks at your finger</div>
       </div>`;
     document.body.appendChild(d);

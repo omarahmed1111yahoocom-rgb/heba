@@ -27,6 +27,25 @@
 .bb-music.on { background: #FF8FB4; color: #fff; animation: none; }
 @keyframes bb-pulse { 50% { transform: scale(1.08); } }
 
+.bb-p-bubble { width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 1.4px solid #8FD8FF;
+  background: radial-gradient(circle at 32% 30%, rgba(255,255,255,.95) 0 18%, rgba(223,246,255,.35) 22%, rgba(255,214,236,.25) 100%);
+  animation: bb-bubble 2.4s ease-out forwards; }
+@keyframes bb-bubble { 0% { transform: translate(0, 0) scale(.3); opacity: 0; } 12% { opacity: 1; } 50% { transform: translate(calc(var(--dx) * .6), -40px) scale(1); }
+  100% { transform: translate(var(--dx), -95px) scale(1.05); opacity: 0; } }
+.bb-p-drop { animation: bb-drop .7s ease-out forwards; }
+@keyframes bb-drop { 0% { transform: translate(0, 0) scale(.6); opacity: 1; } 100% { transform: translate(calc(var(--dx) * .8), var(--dy)) scale(1); opacity: 0; } }
+.bb-p-puff { width: 22px; height: 22px; margin: -11px 0 0 -11px; animation: bb-puff .9s ease-out forwards; }
+@keyframes bb-puff { 0% { transform: scale(.3); opacity: .95; } 100% { transform: translate(calc(var(--dx) * .5), -18px) scale(1.8); opacity: 0; } }
+.bb-p-bigheart { width: 26px; height: 24px; margin: -12px 0 0 -13px; animation: bb-bigheart 1.5s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes bb-bigheart { 0% { transform: translate(0, 0) scale(.5); opacity: 0; } 15% { opacity: 1; } 70% { transform: translate(var(--dx), var(--dy)) scale(3.2); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(4.2); opacity: 0; } }
+.bb-bottleblush { position: absolute; pointer-events: none; opacity: 0; }
+.bb-whisper { position: absolute; padding: 0 7px 2px; border-radius: 10px; background: #fff; border: 1.6px solid #E3D6F3; color: #8C80A3;
+  font: 800 13px/16px ui-rounded, system-ui; letter-spacing: 1px; pointer-events: none; opacity: 0; }
+.bb-bfly { position: absolute; left: 0; top: 0; width: 30px; height: 26px; pointer-events: none; }
+.bb-bfly .w { transform-origin: 0 0; animation: bb-flap .22s ease-in-out infinite alternate; }
+@keyframes bb-flap { from { transform: scaleX(1); } to { transform: scaleX(.35); } }
+
 /* his bed lives in the empty top-right corner of each page header */
 .bb-on header.hello { position: relative; padding-right: 74px; }
 .bb-bed { display: none; }
