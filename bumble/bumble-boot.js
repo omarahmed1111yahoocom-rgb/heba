@@ -30,7 +30,9 @@
     else window.Bumble.hide();
   }
   document.addEventListener("change", (e) => {
-    if (e.target.matches && e.target.matches("[data-bee-toggle]")) setEnabled(e.target.checked);
+    if (!e.target.matches) return;
+    if (e.target.matches("[data-bee-toggle]")) setEnabled(e.target.checked);
+    if (e.target.matches("[data-bee-sound]") && window.BumbleSound) { window.BumbleSound.setEnabled(e.target.checked); if (e.target.checked) setTimeout(() => window.BumbleSound.giggle(2), 120); }
   });
   window.BumbleBoot = { enabled, setEnabled, onMount(fn) { if (window.Bumble && window.Bumble.bee) fn(window.Bumble); else waiters.push(fn); } };
   if (document.readyState === "complete") start(); else addEventListener("load", start);

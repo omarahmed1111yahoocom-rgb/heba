@@ -131,6 +131,7 @@
   function build(opts = {}) {
     const vb = G.viewBox.join(" ");
     const H = G.head;
+    const headD = fuzzyEllipse(H.cx, H.cy, H.rx, H.ry, 46, 1.35, 1);
     const A = G.abdomen;
     const [wx, wy] = G.wingPivot;
     return `
@@ -162,6 +163,7 @@
     <radialGradient id="bbCheek" cx=".5" cy=".5" r=".5">
       <stop offset="0" stop-color="#FF8FAB" stop-opacity=".9"/><stop offset="1" stop-color="#FF8FAB" stop-opacity="0"/>
     </radialGradient>
+    <clipPath id="bbHeadClip"><path d="${headD}"/></clipPath>
     <clipPath id="bbAbdClip"><path d="${fuzzyEllipse(0, 0, A.rx, A.ry, 34, 1.3, 3)}"/></clipPath>
   </defs>
 
@@ -217,11 +219,12 @@
     <!-- head -->
     <g class="bb-head">
       ${antenna(0)}${antenna(1)}
-      <path class="bb-head-shape" d="${fuzzyEllipse(H.cx, H.cy, H.rx, H.ry, 46, 1.35, 1)}" fill="url(#bbHeadGrad)" stroke="${INK}" stroke-width="3.6"/>
+      <path class="bb-head-shape" d="${headD}" fill="url(#bbHeadGrad)" stroke="${INK}" stroke-width="3.6"/>
       <path d="M86 51 C 82 40, 90 34, 96 38 C 92 40, 92 45, 95.5 49" fill="${GOLD}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
       <ellipse cx="66" cy="66" rx="15" ry="7.5" fill="#FFF6DA" opacity=".55" transform="rotate(-32 66 66)"/>
       <path d="M50 108 q-2 -6 0 -12 M134 108 q2 -6 0 -12" fill="none" stroke="#FFE7A8" stroke-width="2" stroke-linecap="round" opacity=".7"/>
 
+      <g clip-path="url(#bbHeadClip)"><g class="bb-face">
       <g class="bb-cheeks">
         <ellipse class="bb-cheek" cx="57" cy="119.5" rx="9.5" ry="6" fill="url(#bbCheek)"/>
         <ellipse class="bb-cheek" cx="126.5" cy="119.5" rx="9.5" ry="6" fill="url(#bbCheek)"/>
@@ -249,6 +252,13 @@
         <path class="bb-mouth" data-m="wavy" d="M-9 1 q2.25 -3 4.5 0 t4.5 0 t4.5 0 t4.5 0" fill="none" stroke="${INK}" stroke-width="2.4" opacity="0"/>
         <path class="bb-mouth" data-m="cat" d="M-6 0 Q-3 4 0 0.6 Q3 4 6 0" fill="none" stroke="${INK}" stroke-width="2.5" opacity="0"/>
       </g>
+      </g></g>
+      <g class="bb-cap" opacity="0">
+        <path d="M60 60 C 62 32, 92 16, 122 22 C 142 26, 156 44, 158 64 C 146 52, 132 46, 120 48 C 102 42, 78 46, 60 60Z" fill="#CBB8FF" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M84 30 C 96 26, 112 26, 124 32 M74 42 C 90 34, 112 34, 134 40" fill="none" stroke="#F1EAFF" stroke-width="3" stroke-linecap="round"/>
+        <path d="M56 64 Q 92 40 128 56 L 126 65 Q 92 50 58 73Z" fill="${CREAM}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>
+        <circle cx="158" cy="66" r="7" fill="${CREAM}" stroke="${INK}" stroke-width="2.6"/>
+      </g>
     </g>
 
     <!-- floating extras (z's, hearts, dizzy stars) -->
@@ -258,6 +268,13 @@
       </g>
       <g class="bb-hearts" opacity="0">
         <g class="bb-fxheart">${heart(1)}</g><g class="bb-fxheart">${heart(0.8)}</g><g class="bb-fxheart">${heart(0.65)}</g>
+      </g>
+      <g class="bb-cloud" opacity="0">
+        <path d="M66 24 q-11 0 -11 -9 q0 -9 11 -9 q2 -10 14 -10 q9 -7 18 1 q13 -2 15 9 q10 1 10 10 q0 8 -11 8Z" fill="#9A90A8" stroke="#5E5470" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M74 30 l-2 6 M88 30 l-2 6 M102 30 l-2 6" stroke="#7FB7E6" stroke-width="2.4" stroke-linecap="round"/>
+        <g transform="translate(140 48)" stroke="#E5485F" stroke-width="2.6" stroke-linecap="round" fill="none">
+          <path d="M-6 -2 q4 0 4 -4 M2 -6 q0 4 4 4 M6 2 q-4 0 -4 4 M-2 6 q0 -4 -4 -4"/>
+        </g>
       </g>
       <g class="bb-stars" opacity="0">
         <g class="bb-star">${star(1)}</g><g class="bb-star">${star(0.85)}</g><g class="bb-star">${star(0.95)}</g>
@@ -277,6 +294,10 @@
     sad_puppy:    { lidTop: 0.27, lidBottom: 0,    lidTilt: 15, squint: 0, eyeScale: 1.07, pupil: 1.3,  mouth: "sad",   cheeks: 0.32, blush: 0, brows: 1, tears: 1, spiral: 0, antSpread: 46,  antCurl: 32,  hover: 0.6, wing: 0.6,  z: 0, hearts: 0, stars: 0, extraShine: 1, gaze: null },
     dizzy:        { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "wavy",  cheeks: 0.32, blush: 0, brows: 0, tears: 0, spiral: 1, antSpread: 6,   antCurl: 0,   hover: 1.2, wing: 1.2,  z: 0, hearts: 0, stars: 1, extraShine: 0, gaze: null },
     blush:        { lidTop: 0.05, lidBottom: 0.4,  lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1.1,  mouth: "cat",   cheeks: 1,    blush: 1, brows: 0, tears: 0, spiral: 0, antSpread: -16, antCurl: -32, hover: 0.9, wing: 1.25, z: 0, hearts: 1, stars: 0, extraShine: 1, gaze: [-0.55, 0.6] },
+    asleep:       { lidTop: 1,    lidBottom: 0,    lidTilt: 0,  squint: 0, eyeScale: 1,    pupil: 1,    mouth: "smile", cheeks: 0.3,  blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: 30,  antCurl: 30,  hover: 0,   wing: 0,    z: 1, hearts: 0, stars: 0, extraShine: 0, gaze: null },
+    hug:          { lidTop: 0,    lidBottom: 0,    lidTilt: 0,  squint: 1, eyeScale: 1,    pupil: 1,    mouth: "cat",   cheeks: 1,    blush: 1, brows: 0, tears: 0, spiral: 0, antSpread: -16, antCurl: -34, hover: 0.5, wing: 0.7,  z: 0, hearts: 1, stars: 0, extraShine: 0, gaze: null },
+    sulk:         { lidTop: 0.4,  lidBottom: 0.12, lidTilt: -12, squint: 0, eyeScale: 1,   pupil: 0.95, mouth: "sad",   cheeks: 0.75, blush: 0, brows: 0, tears: 0, spiral: 0, antSpread: 36,  antCurl: 30,  hover: 0.4, wing: 0.35, z: 0, hearts: 0, stars: 0, extraShine: 0, gaze: null },
+    peek:         { lidTop: 0.05, lidBottom: 0,    lidTilt: 6,  squint: 0, eyeScale: 1.1,  pupil: 1.25, mouth: "o",     cheeks: 0.4,  blush: 0, brows: 1, tears: 0, spiral: 0, antSpread: 18,  antCurl: 10,  hover: 0.6, wing: 0.6,  z: 0, hearts: 0, stars: 0, extraShine: 1, gaze: [-0.6, 0.1] },
   };
   const ALIASES = { happy: "happy_squint", sad: "sad_puppy", sleep: "sleepy" };
 

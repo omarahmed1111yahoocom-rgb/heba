@@ -12,9 +12,9 @@
   .bb-dev button.on{background:#F6B93B}
   .bb-dev .bb-dev-ttl{flex:none;align-self:center;padding:0 4px 0 2px;color:#F6B93B}
   .bb-dev .bb-dev-info{opacity:.75;font-weight:600;font-size:11px;padding:4px 4px 0}
-  .bb-dev .bb-dev-pill{display:none;border:0;border-radius:50%;width:32px;height:32px;font-size:16px;padding:0;background:rgba(44,34,30,.7);box-shadow:0 6px 16px rgba(0,0,0,.2)}
+  .bb-dev .bb-dev-pill{display:none;border:0;border-radius:50%;width:30px;height:30px;font-size:15px;padding:0;background:rgba(44,34,30,.55);box-shadow:0 6px 16px rgba(0,0,0,.2)}
   .bb-dev.min .bb-dev-panel{display:none}
-  .bb-dev.min{left:auto;right:6px}
+  .bb-dev.min{right:auto;left:2px;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}
   .bb-dev.min .bb-dev-pill{display:block}`;
   const faces = [["normal", "🙂 normal"], ["happy", "😆 happy"], ["sad", "🥺 sad"], ["sleepy", "😴 sleepy"], ["dizzy", "😵‍💫 dizzy"], ["blush", "☺️ blush"]];
 
@@ -22,7 +22,7 @@
     const B = window.Bumble;
     const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
     const d = document.createElement("div");
-    d.className = "bb-dev";
+    d.className = "bb-dev" + (sessionStorage.getItem("bbDevOpen") === "1" ? "" : " min");
     d.innerHTML = `
       <button class="bb-dev-pill" data-d="open" aria-label="Open Bumble Lab">🐝</button>
       <div class="bb-dev-panel">
@@ -33,6 +33,14 @@
           <button data-d="map">🗺️ Safe spots</button>
           <button data-d="slow">🐢 Slow-mo</button>
           <button data-d="min">▴ Hide</button>
+        </div>
+        <div class="bb-dev-row">
+          <button data-d="tap">👆 Tap him</button>
+          <button data-d="sulk">😤 5 taps</button>
+          <button data-d="hug">🤗 Hug 2s</button>
+          <button data-d="pet">✋ Pet</button>
+          <button data-d="bed">💤 Bed</button>
+          <button data-d="toss">🌀 Toss</button>
         </div>
         <div class="bb-dev-info" id="bbInfo">Fake data · touch anywhere and he looks at your finger</div>
       </div>`;
@@ -45,11 +53,17 @@
       if (!b) return;
       if (b.dataset.face) { B.setExpression(b.dataset.face); mark(); return; }
       const a = b.dataset.d;
-      if (a === "min") d.classList.add("min");
-      if (a === "open") d.classList.remove("min");
+      if (a === "min") { d.classList.add("min"); sessionStorage.setItem("bbDevOpen", "0"); }
+      if (a === "open") { d.classList.remove("min"); sessionStorage.setItem("bbDevOpen", "1"); }
       if (a === "home") B.flyHome();
       if (a === "map") { B.debugMap = !B.debugMap; b.classList.toggle("on", B.debugMap); B.findSpot({}); B.drawMap(); }
       if (a === "slow") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); B.setTimeScale(on ? 0.25 : 1); }
+      if (a === "tap") B.tap();
+      if (a === "sulk") B.sulk();
+      if (a === "hug") { const [x, y] = B.bee.center(); B.startHug(x, y); setTimeout(() => B.endHug(), 2000); }
+      if (a === "pet") { B.startPet(); setTimeout(() => B.endPet(), 1800); }
+      if (a === "bed") B.bedTap();
+      if (a === "toss") { B.mode = "toss"; B.bee.flight = null; B.bee.tossed = { vx: 1500, vy: -700 }; B.bee.force("dizzy"); }
       if (a === "hop") {
         const bee = B.bee;
         const x = bee.x + bee.w * (Math.random() < 0.5 ? -0.1 : 1.1), y = bee.y + bee.h * 0.5;

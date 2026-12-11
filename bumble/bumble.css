@@ -4,9 +4,29 @@
 .bb-flip { width: 100%; height: 100%; transform-origin: 50% 50%; }
 .bb-svg { width: 100%; height: 100%; display: block; }
 .bb-hit { position: absolute; left: 20%; top: 24%; width: 62%; height: 64%; border-radius: 50%; pointer-events: none;
-  -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  -webkit-tap-highlight-color: transparent; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .bb-shadow { position: absolute; left: 0; top: 0; width: 52px; height: 12px; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(110, 70, 150, .26), rgba(110, 70, 150, 0)); will-change: transform; }
+.bb-bedfront { position: absolute; left: 0; top: 0; pointer-events: none; }
 .bb-map { position: fixed; inset: 0; pointer-events: none; z-index: 2147482990; }
+
+/* hearts + sparkles that float up */
+.bb-p { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; animation: bb-float 1.15s ease-out forwards; }
+.bb-p svg { display: block; }
+@keyframes bb-float {
+  0% { transform: translate(0, 0) scale(.4); opacity: 0; }
+  15% { opacity: 1; transform: translate(calc(var(--dx) * .2), -10px) scale(1.1); }
+  100% { transform: translate(var(--dx), -56px) scale(.8); opacity: 0; }
+}
+
+/* his bed lives in the empty top-right corner of each page header */
+.bb-on header.hello { position: relative; padding-right: 74px; }
+.bb-bed { display: none; }
+.bb-on .bb-bed { display: block; position: absolute; top: 16px; right: 2px; width: 64px; height: 50px; padding: 0; border: 0; background: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .15s; }
+.bb-on .bb-bed:active { transform: scale(.92); }
+.bb-bed.occupied .bbb-blanket { display: none; }
+
 /* Bumble replaces the little 🐝 emoji that used to sit on the note card */
 .bb-on .note-card::after { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .bb-p { animation-duration: .6s; } }

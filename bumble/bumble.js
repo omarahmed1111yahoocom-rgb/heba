@@ -161,7 +161,16 @@
     },
   };
 
-  // ───────────────────────── the bee ─────────────────────────
+
+  // ───────────────────────── the bee (drawing + physics) ─────────────────────────
+  const ARM_POSES = {
+    rest: () => [0, 0],
+    cross: () => [-80, 84],
+    wave: (t) => [6, -100 + Math.sin(t * 13) * 24],
+    up: (t) => [70 + Math.sin(t * 9) * 10, -70 + Math.sin(t * 9 + 1) * 10],
+    stretch: () => [96, -96],
+  };
+
   class Bee {
     constructor(opts = {}) {
       this.size = opts.size || 82;                         // CSS px width
@@ -173,15 +182,19 @@
       this.timeScale = 1;
       this.t = 0;
       this.manual = false;
-      this.expr = "normal";
-      this.E = { ...ART.EXPRESSIONS.normal };               // eased numeric values
+      this.expr = "normal";                                // his mood
+      this.temp = null;                                    // short reaction {name, until}
+      this.forced = null;                                  // held while a gesture lasts
+      this.E = { ...ART.EXPRESSIONS.normal };
       this.mouthW = {};
       this.ant = [0, 1].map(() => ({ base: spring(160, 10), tip: spring(110, 7.5) }));
       this.squash = spring(260, 14);
-      this.pop = spring(240, 12);                           // eye "startle" pop
+      this.pop = spring(240, 12);
+      this.wob = spring(140, 9);                           // wiggle (degrees)
+      this.dangle = spring(55, 5.5);                       // swinging while carried
       this.look = { x: 0, y: 0 };
       this.lookTarget = { x: 0, y: 0 };
-      this.pointer = null;                                  // {x, y, at}
+      this.pointer = null;
       this.glance = { until: 0, next: rand(2, 4), x: 0, y: 0 };
       this.blink = { v: 0, next: rand(1.5, 3.5), phase: -1, double: false };
       this.flight = null;
@@ -189,7 +202,15 @@
       this.vel = { x: 0, y: 0 }; this.acc = { x: 0, y: 0 };
       this.prevPos = { x: this.x, y: this.y };
       this.resting = false;
-      this.scrolling = false;
+      // pose targets and their eased values
+      this.tgt = { turn: 0, cloud: 0, cap: 0, sizeK: 1, arms: "rest", tilt: 0 };
+      this.P = { turn: 0, cloud: 0, cap: 0, sizeK: 1, armL: 0, armR: 0, tilt: 0, leanA: 0, leanX: 0, leanY: 0 };
+      this.lean = null;                                    // finger point he leans into
+      this.carried = null;                                 // {x, y} where his top should go
+      this.tossed = null;                                  // {vx, vy}
+      this.spin = null;                                    // {t, dur}
+      this.tumble = 0;
+      this.anchor = null;                                  // () => {x, y} when he sits somewhere fixed (bed)
       this.listeners = {};
       this.build();
     }
@@ -200,19 +221,21 @@
     build() {
       const layer = document.createElement("div");
       layer.className = "bb-layer";
-      layer.innerHTML = `<div class="bb-shadow"></div><div class="bb-root"><div class="bb-flip">${ART.build()}</div><div class="bb-hit" aria-label="Bumble the bee"></div></div>`;
+      layer.innerHTML = `<div class="bb-shadow"></div><div class="bb-root"><div class="bb-flip">${ART.build()}</div><div class="bb-hit" aria-label="Bumble the bee"></div></div><div class="bb-bedfront" hidden></div><div class="bb-fxl"></div>`;
       document.body.appendChild(layer);
       this.layer = layer;
       this.root = layer.querySelector(".bb-root");
       this.flip = layer.querySelector(".bb-flip");
       this.shadow = layer.querySelector(".bb-shadow");
       this.hit = layer.querySelector(".bb-hit");
+      this.bedFront = layer.querySelector(".bb-bedfront");
+      this.fxl = layer.querySelector(".bb-fxl");
       this.root.style.width = this.w + "px";
       this.root.style.height = this.h + "px";
       const q = (s) => this.root.querySelector(s);
       const qa = (s) => [...this.root.querySelectorAll(s)];
       this.el = {
-        all: q(".bb-all"), head: q(".bb-head"), wingF: q(".bb-wing-front"), wingB: q(".bb-wing-back"), glow: q(".bb-glow"),
+        all: q(".bb-all"), head: q(".bb-head"), face: q(".bb-face"), wingF: q(".bb-wing-front"), wingB: q(".bb-wing-back"), glow: q(".bb-glow"),
         eyes: qa(".bb-eye").map((g) => ({
           inner: g.querySelector(".bb-eye-inner"), ball: g.querySelector(".bb-eyeball"), pupil: g.querySelector(".bb-pupil"),
           shine: g.querySelector(".bb-shine"), extra: [...g.querySelectorAll(".bb-shine-extra")], lidT: g.querySelector(".bb-lid-top"),
@@ -222,27 +245,32 @@
         ants: qa(".bb-ant").map((g) => ({ g, tip: g.querySelector(".bb-ant-tip") })),
         cheeks: qa(".bb-cheek"), blushLines: q(".bb-blushlines"), brows: q(".bb-brows"),
         mouths: qa(".bb-mouth"), zzz: q(".bb-zzz"), zs: qa(".bb-z"), hearts: q(".bb-hearts"), hs: qa(".bb-fxheart"),
-        stars: q(".bb-stars"), ss: qa(".bb-star"), prop: q(".bb-prop"), arms: qa(".bb-arm"),
+        stars: q(".bb-stars"), ss: qa(".bb-star"), prop: q(".bb-prop"), arms: qa(".bb-arm"), cap: q(".bb-cap"), cloud: q(".bb-cloud"),
       };
       this.el.mouths.forEach((m) => (this.mouthW[m.dataset.m] = m.dataset.m === "smile" ? 1 : 0));
     }
 
+    current() {
+      if (this.forced) return this.forced;
+      if (this.temp && this.t < this.temp.until) return this.temp.name;
+      return this.expr;
+    }
     setExpression(name) {
       name = ART.ALIASES[name] || name;
       if (!ART.EXPRESSIONS[name]) return;
       this.expr = name;
-      // a little spring kick so the change reads as a reaction
       this.ant.forEach((a) => (a.base.v += rand(-60, 60)));
       this.emit("expression", name);
     }
+    react(name, ms) { name = ART.ALIASES[name] || name; if (ART.EXPRESSIONS[name]) this.temp = { name, until: this.t + ms / 1000 }; }
+    force(name) { this.forced = name ? ART.ALIASES[name] || name : null; }
 
-    // eye-screen position (for tracking)
     eyeScreen() {
       const ex = (G.eyes[0].x + G.eyes[1].x) / 2, ey = G.eyes[0].y;
       const lx = this.faceX >= 0 ? ex - VB.x : VB.x + VB.w - ex;
       return [this.x + lx * this.s, this.y + (ey - VB.y) * this.s];
     }
-
+    center() { return [this.x + this.w / 2, this.y + this.h / 2]; }
     lookAtPoint(x, y) { this.pointer = { x, y, at: this.t }; }
 
     startle() {
@@ -250,11 +278,13 @@
       this.ant.forEach((a, i) => { a.base.v += (i ? 1 : -1) * 260; a.tip.v += (i ? 1 : -1) * 340; });
       this.blink.next = this.t + 0.05;
     }
+    wiggle(dir = 1) { this.wob.v += dir * 300; this.squash.v -= 5; this.ant.forEach((a, i) => (a.tip.v += (i ? 1 : -1) * 220)); }
+    doSpin() { this.spin = { t: 0, dur: 0.8 }; }
 
     flyTo(x, y, { kind = "fly", onLand } = {}) {
       const dx = x - this.x, dy = y - this.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 2) { onLand && onLand(); return; }
+      if (dist < 2) { this.flight = null; this.resting = true; onLand && onLand(); this.emit("land", { x, y }); return; }
       const rm = reducedMotion();
       const dur = kind === "hop" ? 0.34 + dist / 1100 : clamp(0.5 + dist / 760, 0.55, 1.25);
       const lift = kind === "hop" ? 18 + dist * 0.18 : 26 + Math.min(90, dist * 0.3);
@@ -262,10 +292,11 @@
         x0: this.x, y0: this.y, x1: x, y1: y, t: 0, dur: rm ? dur * 0.6 : dur,
         cx: (this.x + x) / 2 + rand(-20, 20), cy: Math.min(this.y, y) - (rm ? lift * 0.3 : lift), onLand, kind,
       };
-      if (Math.abs(dx) > 30) this.facing = dx > 0 ? -1 : 1;   // abdomen trails behind
+      if (Math.abs(dx) > 30) this.facing = dx > 0 ? -1 : 1;
       this.resting = false;
       this.hit.style.pointerEvents = "none";
-      if (!rm) this.squash.v -= kind === "hop" ? 4 : 6;      // crouch before take-off
+      if (!rm) this.squash.v -= kind === "hop" ? 4 : 6;
+      this.emit("takeoff", { kind });
     }
 
     tick(dt) {
@@ -273,17 +304,40 @@
       this.t += dt;
       const t = this.t;
       const rm = reducedMotion();
-      const T = ART.EXPRESSIONS[this.expr];
-      const E = this.E;
-      const wall = this.t;   // bee clock (slows down in slow-mo, steps in recordings)
+      const name = this.current();
+      const T = ART.EXPRESSIONS[name];
+      const E = this.E, P = this.P, TG = this.tgt;
+      const wall = this.t;
 
-      // ease every expression number toward its target
       for (const k in T) if (typeof T[k] === "number") E[k] = ease(E[k], T[k], dt, k === "lidTop" || k === "squint" ? 9 : 6);
       for (const k in this.mouthW) this.mouthW[k] = ease(this.mouthW[k], k === T.mouth ? 1 : 0, dt, 12);
+      P.turn = ease(P.turn, TG.turn, dt, 7);
+      P.cloud = ease(P.cloud, TG.cloud, dt, 6);
+      P.cap = ease(P.cap, TG.cap, dt, 6);
+      P.sizeK = ease(P.sizeK, TG.sizeK, dt, 5);
+      P.tilt = ease(P.tilt, TG.tilt, dt, 5);
+      const [aL, aR] = (ARM_POSES[TG.arms] || ARM_POSES.rest)(t);
+      P.armL = ease(P.armL, aL, dt, 10); P.armR = ease(P.armR, aR, dt, 10);
 
-      // ── flight along a soft arc ──
+      // ── where is he? (bed, her finger, a toss, a flight) ──
       let flying = 0;
-      if (this.flight) {
+      if (this.anchor) {
+        const a = this.anchor();
+        if (a) { this.x = ease(this.x, a.x, dt, 18); this.y = ease(this.y, a.y, dt, 18); }
+      } else if (this.carried) {
+        this.x = ease(this.x, this.carried.x, dt, 20);
+        this.y = ease(this.y, this.carried.y, dt, 20);
+      } else if (this.tossed) {
+        const S = this.tossed;
+        this.x += S.vx * dt; this.y += S.vy * dt;
+        const f = Math.exp(-2.4 * dt); S.vx *= f; S.vy *= f;
+        const maxX = innerWidth - this.w, maxY = innerHeight - this.h;
+        if (this.x < 0 || this.x > maxX) { this.x = clamp(this.x, 0, maxX); S.vx *= -0.55; this.emit("bounce"); }
+        if (this.y < 0 || this.y > maxY) { this.y = clamp(this.y, 0, maxY); S.vy *= -0.55; this.emit("bounce"); }
+        this.tumble += S.vx * dt * 1.3;
+        flying = 1;
+        if (Math.hypot(S.vx, S.vy) < 70) { this.tossed = null; this.emit("tossEnd"); }
+      } else if (this.flight) {
         const F = this.flight;
         F.t += dt / F.dur;
         const p = easeInOut(Math.min(1, F.t));
@@ -294,55 +348,79 @@
         if (F.t >= 1) {
           this.flight = null;
           this.x = F.x1; this.y = F.y1;
-          if (!rm) this.squash.v += F.kind === "hop" ? 5 : 7;  // landing squish
+          if (!rm) this.squash.v += F.kind === "hop" ? 5 : 7;
           this.resting = true;
           F.onLand && F.onLand();
           this.emit("land", { x: this.x, y: this.y });
         }
       }
-      this.flyAmt = ease(this.flyAmt || 0, flying > 0 ? 1 : 0, dt, 8);
+      if (!this.tossed) this.tumble = ease(this.tumble, Math.round(this.tumble / 360) * 360, dt, 6);
+      this.flyAmt = ease(this.flyAmt || 0, flying > 0 || this.carried ? 1 : 0, dt, 8);
 
-      // velocity / acceleration for antenna inertia + body lean
       const vx = (this.x - this.prevPos.x) / Math.max(dt, 1e-3), vy = (this.y - this.prevPos.y) / Math.max(dt, 1e-3);
       this.acc.x = ease(this.acc.x, (vx - this.vel.x) / Math.max(dt, 1e-3), dt, 20);
       this.acc.y = ease(this.acc.y, (vy - this.vel.y) / Math.max(dt, 1e-3), dt, 20);
       this.vel.x = vx; this.vel.y = vy;
       this.prevPos.x = this.x; this.prevPos.y = this.y;
 
-      // ── hover, breathing, lean, squash ──
-      const hov = rm ? 0.25 : E.hover;
+      // ── body: hover, lean, wiggle, spin, dangle, size ──
+      const hov = (rm ? 0.25 : E.hover) * (this.carried || this.anchor ? 0.3 : 1);
       const hx = Math.sin(t * 0.93) * 1.8 * hov;
-      const hy = Math.sin(t * 1.85) * 3.4 * hov + (this.expr === "happy_squint" ? -Math.abs(Math.sin(t * 4.2)) * 2.5 : 0);
-      const lean = clamp(this.vel.x * 0.018, -14, 14) * this.flyAmt;
+      let hy = Math.sin(t * 1.85) * 3.4 * hov + (name === "happy_squint" && !this.carried ? -Math.abs(Math.sin(t * 4.2)) * 2.5 : 0);
+      let spinA = 0;
+      if (this.spin) {
+        this.spin.t += dt / this.spin.dur;
+        const p = easeInOut(Math.min(1, this.spin.t));
+        spinA = p * 360 * (this.facing > 0 ? -1 : 1);
+        hy -= Math.sin(Math.PI * p) * 34;
+        if (this.spin.t >= 1) { this.spin = null; this.squash.v += 6; }
+      }
+      // lean into her finger during a hug
+      let lA = 0, lX = 0, lY = 0;
+      if (this.lean) {
+        const [cx, cy] = this.center();
+        const dx = this.lean.x - cx, dy = this.lean.y - cy;
+        lA = clamp(dx * 0.35, -14, 14); lX = clamp(dx * 0.18, -7, 7); lY = clamp(dy * 0.12, -5, 5);
+      }
+      P.leanA = ease(P.leanA, lA, dt, 6); P.leanX = ease(P.leanX, lX, dt, 6); P.leanY = ease(P.leanY, lY, dt, 6);
+      const lean = clamp(this.vel.x * 0.018, -14, 14) * this.flyAmt * (this.carried ? 0 : 1);
+      const wob = stepSpring(this.wob, 0, dt);
+      const dang = this.carried ? stepSpring(this.dangle, clamp(-this.vel.x * 0.045, -38, 38), dt, -this.acc.x * 0.02) : stepSpring(this.dangle, 0, dt);
       const sq = stepSpring(this.squash, 0, dt) * 0.018;
-      const breathe = Math.sin(t * 1.45) * 0.014;
-      const sx = 1 - sq * 0.8, sy = 1 + sq;
-      this.root.style.transform = `translate3d(${(this.x + hx).toFixed(2)}px, ${(this.y + hy).toFixed(2)}px, 0) rotate(${lean.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+      const breathe = Math.sin(t * (name === "asleep" ? 0.9 : 1.45)) * (name === "asleep" ? 0.03 : 0.014);
+      const k = P.sizeK;
+      const sx = (1 - sq * 0.8) * k, sy = (1 + sq) * k;
+      const rot = lean + wob + spinA + P.leanA + P.tilt + this.tumble;
+      const pivot = -0.55 * this.h;  // dangles from the top of his head
+      this.root.style.transform =
+        `translate3d(${(this.x + hx + P.leanX).toFixed(2)}px, ${(this.y + hy + P.leanY).toFixed(2)}px, 0) ` +
+        `translate(0px, ${pivot.toFixed(1)}px) rotate(${dang.toFixed(2)}deg) translate(0px, ${(-pivot).toFixed(1)}px) ` +
+        `rotate(${rot.toFixed(2)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
       this.el.all.setAttribute("transform", `translate(100 170) scale(${(1 - breathe * 0.4).toFixed(4)} ${(1 + breathe).toFixed(4)}) translate(-100 -170)`);
 
-      // turn around smoothly when changing direction
       this.faceX = ease(this.faceX, this.facing, dt, 14);
       this.flip.style.transform = `scaleX(${this.faceX.toFixed(3)})`;
 
-      // shadow below him
-      const lift = this.flight ? (Math.min(this.y, this.flight.y1) - this.y) : 0;
-      this.shadow.style.transform = `translate3d(${(this.x + this.w * 0.5 - 26).toFixed(1)}px, ${(this.flight ? this.flight.y1 : this.y) + this.h - 6}px, 0) scale(${(1 - hy * 0.02 - this.flyAmt * 0.3).toFixed(3)})`;
-      this.shadow.style.opacity = (0.55 - this.flyAmt * 0.35 + lift * 0).toFixed(2);
+      const groundY = this.flight ? this.flight.y1 : this.y;
+      this.shadow.style.transform = `translate3d(${(this.x + this.w * 0.5 - 26).toFixed(1)}px, ${(groundY + this.h * (0.7 + 0.3 * k) - 6).toFixed(1)}px, 0) scale(${((1 - hy * 0.02 - this.flyAmt * 0.3) * k).toFixed(3)})`;
+      this.shadow.style.opacity = this.anchor ? "0" : (0.55 - this.flyAmt * 0.35).toFixed(2);
 
-      // ── wings: gentle flutter, fast while flying ──
-      const freq = (5.2 * E.wing + this.flyAmt * 7) * (rm ? 0.5 : 1);
+      // ── wings ──
+      const wingK = this.anchor ? 0 : 1;
+      const freq = (1.5 + 4.5 * E.wing + this.flyAmt * 7) * (rm ? 0.5 : 1);
       this.wingPhase = (this.wingPhase || 0) + dt * freq * Math.PI * 2;
-      const amp = (9 + 7 * E.wing + this.flyAmt * 16) * (rm ? 0.4 : 1);
+      const amp = (2 + 14 * E.wing + this.flyAmt * 16) * (rm ? 0.4 : 1) * (0.25 + 0.75 * wingK);
+      const fold = (1 - wingK) * 22;
       const [px, py] = G.wingPivot;
-      this.el.wingF.setAttribute("transform", `rotate(${(Math.sin(this.wingPhase) * amp - 4).toFixed(2)} ${px} ${py})`);
-      this.el.wingB.setAttribute("transform", `rotate(${(Math.sin(this.wingPhase - 0.9) * amp * 0.85 - 8).toFixed(2)} ${px - 2} ${py - 2})`);
-      this.el.glow.setAttribute("opacity", (0.5 + 0.2 * Math.sin(t * 2.1) + this.flyAmt * 0.25).toFixed(2));
+      this.el.wingF.setAttribute("transform", `rotate(${(Math.sin(this.wingPhase) * amp - 4 + fold).toFixed(2)} ${px} ${py})`);
+      this.el.wingB.setAttribute("transform", `rotate(${(Math.sin(this.wingPhase - 0.9) * amp * 0.85 - 8 + fold).toFixed(2)} ${px - 2} ${py - 2})`);
+      this.el.glow.setAttribute("opacity", ((0.5 + 0.2 * Math.sin(t * 2.1) + this.flyAmt * 0.25) * (0.4 + 0.6 * wingK)).toFixed(2));
 
       // ── where is he looking? ──
-      const P = this.pointer;
+      const Pp = this.pointer;
       const [ex, ey] = this.eyeScreen();
-      if (P && wall - P.at < 2.6) {
-        const dx = P.x - ex, dy = P.y - ey;
+      if (Pp && wall - Pp.at < 2.6) {
+        const dx = Pp.x - ex, dy = Pp.y - ey;
         const d = Math.hypot(dx, dy) || 1;
         const m = Math.min(1, d / 150);
         this.lookTarget.x = (dx / d) * m * this.faceX;
@@ -350,7 +428,6 @@
       } else if (T.gaze) {
         this.lookTarget.x = T.gaze[0]; this.lookTarget.y = T.gaze[1];
       } else {
-        // idle: mostly looks at her (the camera), with little glances around
         const g = this.glance;
         if (wall > g.next) {
           const a = rand(0, Math.PI * 2), r = rand(0.45, 0.95);
@@ -361,26 +438,32 @@
         this.lookTarget.x = glancing ? g.x : 0;
         this.lookTarget.y = glancing ? g.y : 0;
       }
-      if (this.flight) { this.lookTarget.x = -this.facing * 0.7; this.lookTarget.y = 0.1; } // looks where he's going
+      if (this.flight && !this.carried) { this.lookTarget.x = -this.facing * 0.7; this.lookTarget.y = 0.1; }
+      if (this.carried) { this.lookTarget.x = 0; this.lookTarget.y = -0.6; }
       this.look.x = ease(this.look.x, this.lookTarget.x, dt, 11);
       this.look.y = ease(this.look.y, this.lookTarget.y, dt, 11);
       const lx = this.look.x, ly = this.look.y;
 
-      // ── head: tilt toward what he looks at (+ dizzy wobble) ──
-      const wob = E.spiral * Math.sin(t * 5.5) * 7;
-      const tilt = lx * 7 + wob - (this.expr === "sad_puppy" ? 5 : 0) + (this.expr === "blush" ? -4 : 0);
+      // ── head + face turning ──
+      const hwob = E.spiral * Math.sin(t * 5.5) * 7;
+      const tilt = lx * 7 + hwob - (name === "sad_puppy" ? 5 : 0) + (name === "blush" ? -4 : 0) + (name === "asleep" ? 9 : 0) + (name === "hug" ? -6 : 0);
       this.el.head.setAttribute("transform", `translate(${(lx * 1.6).toFixed(2)} ${(ly * 1.3).toFixed(2)}) rotate(${tilt.toFixed(2)} ${G.neck.x} ${G.neck.y})`);
+      const tn = P.turn;
+      this.el.face.setAttribute("transform", `translate(${(tn * 60).toFixed(2)} 0) translate(92 108) scale(${(1 - 0.32 * Math.abs(tn)).toFixed(3)} 1) translate(-92 -108)`);
+      this.el.cap.setAttribute("opacity", P.cap.toFixed(2));
+      this.el.cloud.setAttribute("opacity", P.cloud.toFixed(2));
+      if (P.cloud > 0.02) this.el.cloud.setAttribute("transform", `translate(${(Math.sin(t * 1.3) * 3).toFixed(1)} ${(Math.sin(t * 2.1) * 1.5).toFixed(1)})`);
 
       // ── blinking ──
       const B = this.blink;
-      if (B.phase < 0 && wall > B.next && E.spiral < 0.5 && E.squint < 0.5) { B.phase = 0; }
+      if (B.phase < 0 && wall > B.next && E.spiral < 0.5 && E.squint < 0.5 && name !== "asleep") { B.phase = 0; }
       if (B.phase >= 0) {
         B.phase += dt / 0.2;
         B.v = B.phase < 0.4 ? B.phase / 0.4 : Math.max(0, 1 - (B.phase - 0.4) / 0.6);
         if (B.phase >= 1) {
           B.phase = -1; B.v = 0;
           if (!B.double && Math.random() < 0.18) { B.double = true; B.next = wall + 0.12; }
-          else { B.double = false; B.next = wall + (this.expr === "sleepy" ? rand(1.2, 2.6) : rand(2.4, 5.8)); }
+          else { B.double = false; B.next = wall + (name === "sleepy" ? rand(1.2, 2.6) : rand(2.4, 5.8)); }
         }
       }
       const pop = 1 + stepSpring(this.pop, 0, dt) * 0.02;
@@ -410,18 +493,19 @@
 
       // ── face details ──
       this.el.cheeks.forEach((c) => { c.setAttribute("opacity", E.cheeks.toFixed(2)); c.setAttribute("rx", (9.5 + E.blush * 2.8).toFixed(2)); });
-
-      // little arms sway with his float (and flap a bit while flying)
-      this.el.arms.forEach((a, i) => {
-        const [sx0, sy0] = G.arms[i].shoulder;
-        const sway = Math.sin(t * 1.85 + (i ? 0.6 : 0)) * 3 * hov + Math.sin(this.wingPhase * 0.5) * 9 * this.flyAmt;
-        a.setAttribute("transform", `rotate(${((i ? -1 : 1) * sway).toFixed(2)} ${sx0} ${sy0})`);
-      });
       this.el.blushLines.setAttribute("opacity", E.blush.toFixed(2));
       this.el.brows.setAttribute("opacity", E.brows.toFixed(2));
       this.el.mouths.forEach((m) => m.setAttribute("opacity", this.mouthW[m.dataset.m].toFixed(2)));
 
-      // ── antennae: springy, droop with mood, lag behind motion ──
+      // ── arms: pose + gentle sway ──
+      this.el.arms.forEach((a, i) => {
+        const [sx0, sy0] = G.arms[i].shoulder;
+        const sway = Math.sin(t * 1.85 + (i ? 0.6 : 0)) * 3 * hov + Math.sin(this.wingPhase * 0.5) * 6 * this.flyAmt * (this.carried ? 0 : 1);
+        const ang = (i ? P.armR : P.armL) + (i ? -1 : 1) * sway;
+        a.setAttribute("transform", `rotate(${ang.toFixed(2)} ${sx0} ${sy0})`);
+      });
+
+      // ── antennae ──
       const inertia = -this.acc.x * 0.05 - this.vel.x * 0.04 * this.faceX;
       G.antennae.forEach((A, i) => {
         const side = i === 0 ? -1 : 1;
@@ -429,7 +513,7 @@
         let target = side * E.antSpread * 0.7;
         let tipT = side * E.antCurl;
         if (E.spiral > 0.3) { target += Math.sin(t * 7 + i * 2) * 16 * E.spiral; tipT += Math.sin(t * 9 + i) * 22 * E.spiral; }
-        if (this.expr === "happy_squint") target += Math.sin(t * 8.4 + i * 0.8) * 5;
+        if (name === "happy_squint") target += Math.sin(t * 8.4 + i * 0.8) * 5;
         const b = stepSpring(a.base, target, dt, inertia * this.faceX * 20);
         const tipF = -a.base.v * 2.2 + inertia * this.faceX * 26;
         const tp = stepSpring(a.tip, tipT, dt, tipF);
@@ -437,49 +521,63 @@
         this.el.ants[i].tip.setAttribute("transform", `rotate(${clamp(tp, -80, 80).toFixed(2)} ${A.joint[0]} ${A.joint[1]})`);
       });
 
-      // ── little floating extras ──
+      // ── floating extras ──
       this.el.zzz.setAttribute("opacity", E.z.toFixed(2));
-      if (E.z > 0.02) this.el.zs.forEach((z, k) => {
-        const p = (t * 0.42 + k / 3) % 1;
-        z.setAttribute("x", (128 + p * 22 + Math.sin(p * 6 + k) * 3).toFixed(1));
+      if (E.z > 0.02) this.el.zs.forEach((z, k2) => {
+        const p = (t * 0.42 + k2 / 3) % 1;
+        z.setAttribute("x", (128 + p * 22 + Math.sin(p * 6 + k2) * 3).toFixed(1));
         z.setAttribute("y", (52 - p * 40).toFixed(1));
         z.setAttribute("opacity", Math.sin(Math.PI * p).toFixed(2));
       });
       this.el.hearts.setAttribute("opacity", E.hearts.toFixed(2));
-      if (E.hearts > 0.02) this.el.hs.forEach((h, k) => {
-        const p = (t * 0.38 + k / 3) % 1;
-        const x = 40 + k * 9 + Math.sin(p * 7 + k * 2) * 5, y = 74 - p * 58;
+      if (E.hearts > 0.02) this.el.hs.forEach((h, k2) => {
+        const p = (t * 0.38 + k2 / 3) % 1;
+        const x = 40 + k2 * 9 + Math.sin(p * 7 + k2 * 2) * 5, y = 74 - p * 58;
         h.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(0.6 + Math.sin(Math.PI * p) * 0.5).toFixed(2)})`);
         h.setAttribute("opacity", Math.sin(Math.PI * p).toFixed(2));
       });
       this.el.stars.setAttribute("opacity", E.stars.toFixed(2));
-      if (E.stars > 0.02) this.el.ss.forEach((st, k) => {
-        const a = t * 3.2 + (k * Math.PI * 2) / 3;
+      if (E.stars > 0.02) this.el.ss.forEach((st, k2) => {
+        const a = t * 3.2 + (k2 * Math.PI * 2) / 3;
         const x = 92 + Math.cos(a) * 40, y = 40 + Math.sin(a) * 9;
         st.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(0.75 + Math.sin(a) * 0.25).toFixed(2)}) rotate(${(t * 120).toFixed(0)})`);
       });
+      this.emit("tick", dt);
     }
   }
 
-  // ───────────────────────── controller: input, safety, life ─────────────────────────
+  // ───────────────────────── controller: gestures, bed, safety, life ─────────────────────────
+  const SND = () => window.BumbleSound || new Proxy({}, { get: () => () => {} });
+  const BED = () => window.BumbleBed;
+  const ASLEEP_KEY = "heba.bumbleAsleep", HOME_KEY = "heba.bumbleHome";
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } },
+  };
+
   const Bumble = {
     bee: null,
     running: false,
     debugMap: false,
+    mode: "idle",            // idle | hug | pet | carry | toss | sulk | tucking | asleep | waking
+    timers: [],
 
     mount(opts = {}) {
       if (this.bee) return this;
       const bee = (this.bee = new Bee(opts));
       this.opts = opts;
       document.body.classList.add("bb-on");
-      this.home = () => [innerWidth - bee.w * 0.5 - 18, 96];
+      try { const h = JSON.parse(store.get(HOME_KEY) || "null"); if (Array.isArray(h)) this.userHome = h; } catch { /* ignore */ }
+      this.home = () => (this.userHome ? [this.userHome[0] * innerWidth, this.userHome[1] * innerHeight] : [innerWidth - bee.w * 0.5 - 18, 110]);
+      const bed = BED();
+      if (bed) { bed.onTap = () => this.bedTap(); bed.ensure(); }
       this.bindInput();
+      this.bindGestures();
       this.watchPage();
-      // first landing spot
-      requestAnimationFrame(() => {
-        const spot = this.findSpot({ prefer: this.home() });
-        if (spot) { bee.x = innerWidth + 20; bee.y = spot.y - 60; bee.flyTo(spot.x, spot.y, { kind: "fly" }); }
-      });
+      bee.on("tick", () => this.onTick());
+      bee.on("bounce", () => SND().boing());
+      bee.on("tossEnd", () => this.afterToss());
+      requestAnimationFrame(() => this.arrive());
       this.start();
       return this;
     },
@@ -490,11 +588,33 @@
       let last = performance.now();
       const frame = (ms) => {
         if (!this.running) return;
-        if (!this.bee.manual && !this.paused) { this.bee.tick((ms - last) / 1000); }
+        if (!this.bee.manual && !this.paused) this.bee.tick((ms - last) / 1000);
         last = ms;
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
+    },
+
+    later(ms, fn) { const id = setTimeout(fn, ms); this.timers.push(id); return id; },
+    clearLater() { this.timers.forEach(clearTimeout); this.timers = []; },
+
+    // ── arriving when she opens the app ──
+    arrive() {
+      const bee = this.bee;
+      if (store.get(ASLEEP_KEY) === "1" && BED() && BED().rect()) { this.sleepNow(true); return; }
+      const spot = this.findSpot({ prefer: this.home() });
+      if (!spot) return;
+      bee.x = innerWidth + 20; bee.y = spot.y - 60;
+      SND().flutter(0.5, 0.04);
+      bee.flyTo(spot.x, spot.y, { kind: "fly", onLand: () => this.later(250, () => this.wave()) });
+    },
+    wave() {
+      if (this.mode !== "idle") return;
+      const bee = this.bee;
+      bee.tgt.arms = "wave";
+      bee.react("happy_squint", 1100);
+      SND().hi();
+      this.later(1300, () => { if (bee.tgt.arms === "wave") bee.tgt.arms = "rest"; });
     },
 
     ignoreEls() { return [this.bee.hit]; },
@@ -516,33 +636,29 @@
       return Spots.find(S, this.bee.w, this.bee.h, { prefer, avoid, avoidR, near, safeTop: this.safeTop() });
     },
 
-    // hop away from a tap
     dodge(px, py) {
       const bee = this.bee;
-      const cx = bee.x + bee.w / 2, cy = bee.y + bee.h / 2;
+      const [cx, cy] = bee.center();
       let dx = cx - px, dy = cy - py;
       const d = Math.hypot(dx, dy) || 1;
       dx /= d; dy /= d;
-      const prefer = [cx + dx * 110, cy + dy * 90];
-      const spot = this.findSpot({ prefer, avoid: [px, py], avoidR: Math.max(bee.w, bee.h) * 1.15, near: [cx, cy] });
+      const spot = this.findSpot({ prefer: [cx + dx * 110, cy + dy * 90], avoid: [px, py], avoidR: Math.max(bee.w, bee.h) * 1.15, near: [cx, cy] });
       bee.startle();
-      if (spot) bee.flyTo(spot.x, spot.y, { kind: Math.hypot(spot.x - bee.x, spot.y - bee.y) < 140 ? "hop" : "fly" });
+      if (spot) { bee.flyTo(spot.x, spot.y, { kind: Math.hypot(spot.x - bee.x, spot.y - bee.y) < 140 ? "hop" : "fly" }); SND().hop(); }
       bee.emit("dodge", { from: [px, py], to: spot });
     },
 
-    // re-check where he sits (after scroll, popups, tab changes)
     validate(reason) {
       const bee = this.bee;
-      if (bee.flight || this.paused) return;
-      const cx = bee.x + bee.w / 2, cy = bee.y + bee.h / 2;
+      if (bee.flight || this.paused || this.mode !== "idle") return;
+      const [cx, cy] = bee.center();
       const blocked = Spots.blocked(bee.x, bee.y, bee.w, bee.h, this.ignoreEls());
-      const off = bee.x > innerWidth - bee.w * 0.45 || bee.y > innerHeight - bee.h * 0.6 || bee.y < -bee.h * 0.3;
+      const off = bee.x > innerWidth - bee.w * 0.45 || bee.y > innerHeight - bee.h * 0.6 || bee.y < -bee.h * 0.3 || bee.x < -bee.w * 0.55;
       let move = blocked || off || reason === "tab";
       let spot = null;
       if (move) {
         spot = this.findSpot({ prefer: reason === "tab" ? this.home() : [cx, cy], near: [cx, cy] });
       } else if (reason === "scroll" || reason === "change") {
-        // not blocking anything, but sitting on text? hop to a clearly better spot nearby
         const S = Spots.scan(this.ignoreEls());
         this.lastScan = S;
         const here = Spots.coverage(S, bee.x, bee.y, bee.w, bee.h);
@@ -553,8 +669,310 @@
       }
       if (move && spot) {
         bee.flyTo(spot.x, spot.y, { kind: reason === "tab" || Math.hypot(spot.x - bee.x, spot.y - bee.y) > 160 ? "fly" : "hop" });
+        if (reason !== "tab") SND().flutter(0.25, 0.03);
         bee.emit("relocate", { reason, blocked, spot });
       }
+    },
+
+    // ── particles: hearts + sparkles that float up from him ──
+    particle(kind, x, y) {
+      const d = document.createElement("div");
+      d.className = "bb-p bb-p-" + kind;
+      const dx = rand(-22, 22);
+      d.style.left = x + "px"; d.style.top = y + "px";
+      d.style.setProperty("--dx", dx.toFixed(0) + "px");
+      d.innerHTML = kind === "heart"
+        ? `<svg viewBox="-8 -8 16 15" width="18" height="17"><path d="M0 5 C-7 0 -6 -6 -2.6 -6 C-1.2 -6 -0.3 -5 0 -3.8 C0.3 -5 1.2 -6 2.6 -6 C6 -6 7 0 0 5Z" fill="#FF6F9C" stroke="#2C221E" stroke-width="1"/></svg>`
+        : `<svg viewBox="-10 -10 20 20" width="16" height="16"><path d="M0 -9 Q1.6 -1.6 9 0 Q1.6 1.6 0 9 Q-1.6 1.6 -9 0 Q-1.6 -1.6 0 -9Z" fill="${["#FFD95A", "#8FD8FF", "#FFB3CB"][Math.floor(rand(0, 3))]}"/></svg>`;
+      this.bee.fxl.appendChild(d);
+      d.addEventListener("animationend", () => d.remove());
+      setTimeout(() => d.remove(), 1600);
+    },
+    burst(kind, n = 1) {
+      const [cx, cy] = this.bee.center();
+      for (let i = 0; i < n; i++) this.particle(kind, cx + rand(-24, 24), cy - this.bee.h * 0.25 + rand(-10, 10));
+    },
+
+    // ── gestures on him ──
+    bindGestures() {
+      const bee = this.bee, hit = bee.hit;
+      let G = null, holdT = null;
+      const inside = (x, y, pad = 0) => x > bee.x - pad && x < bee.x + bee.w + pad && y > bee.y - pad && y < bee.y + bee.h + pad;
+      const end = () => { clearTimeout(holdT); G = null; };
+
+      hit.addEventListener("pointerdown", (e) => {
+        if (this.paused) return;
+        e.preventDefault();
+        try { hit.setPointerCapture(e.pointerId); } catch { /* old browsers */ }
+        bee.lookAtPoint(e.clientX, e.clientY);
+        if (["toss", "tucking", "waking"].includes(this.mode)) { G = null; return; }
+        G = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), lx: e.clientX, dir: 0, turnX: e.clientX, rev: 0, moved: 0, kind: "pending", samples: [[performance.now(), e.clientX, e.clientY]], lastFx: 0 };
+        if (this.mode === "asleep") { G.kind = "wake"; return; }
+        if (this.mode === "sulk") { G.kind = "sulkTap"; return; }
+        holdT = setTimeout(() => { if (G && G.kind === "pending" && G.moved < 12) { G.kind = "hug"; this.startHug(G.lx, G.y0); } }, 380);
+      });
+
+      hit.addEventListener("pointermove", (e) => {
+        if (!G || e.pointerId !== G.id) return;
+        const x = e.clientX, y = e.clientY, now = performance.now();
+        G.moved = Math.max(G.moved, Math.hypot(x - G.x0, y - G.y0));
+        G.samples.push([now, x, y]);
+        while (G.samples.length > 2 && now - G.samples[0][0] > 120) G.samples.shift();
+        bee.lookAtPoint(x, y);
+        const dx = x - G.lx;
+        if (Math.abs(dx) > 2) {
+          const d = Math.sign(dx);
+          if (G.dir && d !== G.dir && Math.abs(x - G.turnX) > 6) { G.rev++; G.turnX = x; }
+          if (d !== G.dir) G.turnX = G.dir ? G.turnX : x;
+          G.dir = d;
+        }
+        G.lx = x;
+        if (G.kind === "pending") {
+          if (G.rev >= 2 && inside(x, y, 10)) { clearTimeout(holdT); G.kind = "pet"; this.startPet(); }
+          else if (G.moved > 24 && !inside(x, y, 4)) { clearTimeout(holdT); G.kind = "carry"; this.startCarry(x, y); }
+        } else if (G.kind === "hug") {
+          if (G.moved > 16) { G.kind = "carry"; this.endHug(true); this.startCarry(x, y); }
+          else bee.lean = { x, y };
+        } else if (G.kind === "pet") {
+          if (now - G.lastFx > 110) { G.lastFx = now; this.particle("spark", x + rand(-10, 10), y - 10); }
+          this.petAt = now;
+          if (!inside(x, y, 34)) { G.kind = "done"; this.endPet(); }
+        } else if (G.kind === "carry") {
+          bee.carried = { x: x - bee.w * 0.5, y: y - bee.h * 0.16 };
+        }
+      });
+
+      const up = (e, cancelled) => {
+        if (!G || e.pointerId !== G.id) return;
+        const g = G;
+        end();
+        const dur = performance.now() - g.t0;
+        if (g.kind === "wake") { if (!cancelled) this.wake(); return; }
+        if (g.kind === "sulkTap") { if (!cancelled) { SND().hmph(); bee.wiggle(rand(-1, 1) > 0 ? 1 : -1); } return; }
+        if (g.kind === "pending") { if (!cancelled && g.moved < 14 && dur < 450) this.tap(); return; }
+        if (g.kind === "hug") { this.endHug(); return; }
+        if (g.kind === "pet") { this.endPet(); return; }
+        if (g.kind === "carry") {
+          const s = g.samples, a = s[0], b = s[s.length - 1];
+          const dt = Math.max(16, b[0] - a[0]) / 1000;
+          this.drop(e.clientX, e.clientY, (b[1] - a[1]) / dt, (b[2] - a[2]) / dt);
+        }
+      };
+      hit.addEventListener("pointerup", (e) => up(e, false));
+      hit.addEventListener("pointercancel", (e) => up(e, true));
+      hit.addEventListener("contextmenu", (e) => e.preventDefault());
+    },
+
+    tap() {
+      const bee = this.bee;
+      const now = performance.now();
+      this.taps = now - (this.lastTap || 0) < 520 ? (this.taps || 0) + 1 : 1;
+      this.lastTap = now;
+      if (this.taps >= 5) { this.sulk(); return; }
+      bee.wiggle(this.taps % 2 ? 1 : -1);
+      SND().giggle(this.taps);
+      if (this.taps === 3) { bee.doSpin(); SND().whoosh(); this.burst("spark", 4); bee.react("happy_squint", 1300); return; }
+      if (this.taps === 4) { bee.react("dizzy", 520); this.burst("spark", 1); return; }
+      bee.react("happy_squint", 750);
+      if (Math.random() < 0.6) { this.burst("heart", 1); SND().heart(); } else { this.burst("spark", 2); SND().sparkle(); }
+    },
+
+    sulk() {
+      const bee = this.bee;
+      this.mode = "sulk";
+      this.taps = 0;
+      bee.force("dizzy");
+      SND().dizzy();
+      this.later(1100, () => { bee.force("sulk"); bee.tgt.turn = 1; bee.tgt.arms = "cross"; bee.tgt.cloud = 1; SND().hmph(); });
+      this.later(2600, () => { SND().hmph(); bee.wiggle(-1); });
+      this.later(4100, () => { bee.force("peek"); bee.tgt.turn = 0.62; bee.tgt.cloud = 0.5; SND().peek(); });
+      this.later(5000, () => {
+        bee.tgt.turn = 0; bee.tgt.cloud = 0; bee.tgt.arms = "rest";
+        bee.force(null); bee.react("happy_squint", 1400);
+        SND().forgive(); this.burst("heart", 2);
+        this.mode = "idle";
+      });
+    },
+
+    startHug(x, y) {
+      const bee = this.bee;
+      this.mode = "hug";
+      bee.force("hug");
+      bee.lean = { x, y };
+      SND().purrStart();
+      this.burst("heart", 1);
+      this.hugTimer = setInterval(() => this.burst("heart", 1), 900);
+    },
+    endHug(toCarry) {
+      const bee = this.bee;
+      clearInterval(this.hugTimer);
+      SND().purrStop();
+      bee.lean = null;
+      if (toCarry) return;
+      bee.force(null);
+      bee.react("blush", 1300);
+      SND().chirp(1.25);
+      this.mode = "idle";
+    },
+
+    startPet() {
+      const bee = this.bee;
+      this.mode = "pet";
+      bee.force("happy_squint");
+      SND().trill();
+      this.petAt = performance.now();
+      this.petTimer = setInterval(() => {
+        if (performance.now() - this.petAt < 500) { SND().trill(); this.burst("spark", 1); }
+      }, 950);
+    },
+    endPet() {
+      const bee = this.bee;
+      clearInterval(this.petTimer);
+      if (this.mode !== "pet") return;
+      bee.force(null);
+      bee.react("happy_squint", 900);
+      this.mode = "idle";
+    },
+
+    startCarry(x, y) {
+      const bee = this.bee;
+      this.mode = "carry";
+      bee.flight = null;
+      bee.force("happy_squint");
+      bee.tgt.arms = "up";
+      bee.carried = { x: x - bee.w * 0.5, y: y - bee.h * 0.16 };
+      SND().wee();
+    },
+    overBed(x, y) {
+      const r = BED() && BED().rect();
+      return r && x > r.left - 14 && x < r.right + 14 && y > r.top - 18 && y < r.bottom + 14;
+    },
+    drop(x, y, vx, vy) {
+      const bee = this.bee;
+      bee.carried = null;
+      bee.tgt.arms = "rest";
+      bee.force(null);
+      const speed = Math.hypot(vx, vy);
+      if (this.overBed(x, y)) { this.mode = "idle"; this.tuckIn(); return; }
+      if (speed > 1100) {
+        this.mode = "toss";
+        const k = Math.min(1, 2200 / speed);
+        bee.tossed = { vx: vx * k, vy: vy * k };
+        bee.force("dizzy");
+        SND().whoosh();
+        return;
+      }
+      this.mode = "idle";
+      bee.squash.v += 6;
+      bee.react("happy_squint", 700);
+      SND().hop();
+      this.settle(true);
+    },
+    afterToss() {
+      const bee = this.bee;
+      bee.force("dizzy");
+      this.later(1300, () => {
+        bee.force(null);
+        bee.wiggle(1); bee.react("normal", 400);
+        this.mode = "idle";
+        this.settle(false);
+      });
+    },
+    // after being put down: stay where she put him, unless that covers a button
+    settle(remember) {
+      const bee = this.bee;
+      const blocked = Spots.blocked(bee.x, bee.y, bee.w, bee.h, this.ignoreEls());
+      const off = bee.x < -bee.w * 0.3 || bee.x > innerWidth - bee.w * 0.7 || bee.y < 0 || bee.y > innerHeight - bee.h * 0.7;
+      if (blocked || off) {
+        const [cx, cy] = bee.center();
+        const spot = this.findSpot({ prefer: [cx, cy], near: [cx, cy] });
+        if (spot) this.later(350, () => { SND().peek(); bee.flyTo(spot.x, spot.y, { kind: "hop" }); });
+      } else {
+        bee.resting = true;
+        bee.hit.style.pointerEvents = "auto";
+        if (remember) {
+          const [cx, cy] = bee.center();
+          this.userHome = [cx / innerWidth, cy / innerHeight];
+          store.set(HOME_KEY, JSON.stringify(this.userHome.map((v) => +v.toFixed(3))));
+        }
+      }
+    },
+
+    // ── his bed ──
+    bedTap() {
+      if (this.paused) return;
+      if (this.mode === "asleep") this.wake();
+      else if (this.mode === "idle") this.tuckIn();
+    },
+    bedSpot() {
+      const r = BED() && BED().rect();
+      if (!r) return null;
+      const bee = this.bee;
+      return { x: r.left + r.width / 2 - bee.w / 2 + 2, y: r.top + r.height * 0.3 - bee.h * 0.7 };
+    },
+    tuckIn() {
+      const bee = this.bee;
+      const s = this.bedSpot();
+      if (!s) return;
+      this.mode = "tucking";
+      bee.tgt.sizeK = 0.85;
+      bee.flyTo(s.x, s.y, { kind: "fly", onLand: () => this.sleepNow(false) });
+    },
+    sleepNow(instant) {
+      const bee = this.bee;
+      this.clearLater();
+      this.mode = "asleep";
+      bee.flight = null;
+      bee.anchor = () => this.bedSpot();
+      bee.force("asleep");
+      bee.tgt.cap = 1; bee.tgt.sizeK = 0.62; bee.tgt.tilt = -8; bee.tgt.arms = "rest";
+      bee.facing = 1;
+      if (instant) { bee.P.cap = 1; bee.P.sizeK = 0.62; bee.P.tilt = -8; const s = this.bedSpot(); if (s) { bee.x = s.x; bee.y = s.y; } }
+      BED().setOccupied(true);
+      bee.hit.style.pointerEvents = "auto";
+      store.set(ASLEEP_KEY, "1");
+      if (!instant) {
+        SND().sigh();
+        [2400, 5600, 8800].forEach((ms) => this.later(ms, () => { if (this.mode === "asleep") SND().snore(); }));
+      }
+    },
+    wake() {
+      const bee = this.bee;
+      if (this.mode !== "asleep") return;
+      this.clearLater();
+      this.mode = "waking";
+      store.set(ASLEEP_KEY, null);
+      bee.force("sleepy");
+      bee.tgt.arms = "stretch";
+      SND().yawn();
+      this.later(1000, () => {
+        bee.tgt.cap = 0; bee.tgt.sizeK = 1; bee.tgt.tilt = 0; bee.tgt.arms = "rest";
+        bee.anchor = null;
+        BED().setOccupied(false);
+        bee.force(null);
+        bee.react("happy_squint", 900);
+        const [cx, cy] = bee.center();
+        const spot = this.findSpot({ prefer: [cx - 40, cy + 120], near: [cx, cy] });
+        this.mode = "idle";
+        if (spot) bee.flyTo(spot.x, spot.y, { kind: "fly", onLand: () => this.later(150, () => this.wave()) });
+        SND().flutter(0.4, 0.04);
+      });
+    },
+
+    // every frame: bed blanket, dimming under popups
+    onTick() {
+      const bee = this.bee;
+      const asleep = this.mode === "asleep" && bee.anchor;
+      const r = asleep ? BED() && BED().rect() : null;
+      if (r) {
+        bee.bedFront.hidden = false;
+        bee.bedFront.style.transform = `translate3d(${r.left.toFixed(1)}px, ${r.top.toFixed(1)}px, 0)`;
+        bee.bedFront.style.width = r.width + "px";
+        bee.bedFront.style.height = r.height + "px";
+        if (!bee.bedFront.firstChild) bee.bedFront.innerHTML = BED().FRONT;
+      } else if (!bee.bedFront.hidden) bee.bedFront.hidden = true;
+      bee.root.style.opacity = asleep && !r ? "0" : "";
+      bee.layer.style.opacity = this.sheetOpen && this.mode === "asleep" ? "0.35" : "";
     },
 
     bindInput() {
@@ -566,14 +984,15 @@
       addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.pointerType === "pen") bee.lookAtPoint(e.clientX, e.clientY); }, { passive: true });
       addEventListener("pointerdown", (e) => {
         if (this.paused) return;
-        bee.lookAtPoint(e.clientX, e.clientY);
-        if (bee.flight) return;
-        if (e.target === bee.hit) { this.dodge(e.clientX, e.clientY); return; }
-        if (near(e.clientX, e.clientY)) this.dodge(e.clientX, e.clientY);
         const tab = e.target.closest && e.target.closest("[data-tab]");
         if (tab) this.pendingTab = true;
+        if (e.target === bee.hit || (e.target.closest && e.target.closest(".bb-bed"))) return;
+        if (this.mode === "asleep") return;
+        bee.lookAtPoint(e.clientX, e.clientY);
+        if (bee.flight || this.mode !== "idle") return;
+        if (near(e.clientX, e.clientY)) this.dodge(e.clientX, e.clientY);
       }, { passive: true, capture: true });
-      addEventListener("touchmove", (e) => { const t = e.touches[0]; if (t) bee.lookAtPoint(t.clientX, t.clientY); }, { passive: true });
+      addEventListener("touchmove", (e) => { const t = e.touches[0]; if (t && this.mode !== "asleep") bee.lookAtPoint(t.clientX, t.clientY); }, { passive: true });
       bee.on("land", () => { if (!this.scrolling) bee.hit.style.pointerEvents = "auto"; });
     },
 
@@ -582,24 +1001,30 @@
       let scrollT, mutT;
       addEventListener("scroll", () => {
         this.scrolling = true;
-        bee.hit.style.pointerEvents = "none";
+        if (this.mode !== "asleep") bee.hit.style.pointerEvents = "none";
         clearTimeout(scrollT);
-        scrollT = setTimeout(() => { this.scrolling = false; if (bee.resting) bee.hit.style.pointerEvents = "auto"; this.validate("scroll"); }, 160);
+        scrollT = setTimeout(() => { this.scrolling = false; if (bee.resting || this.mode === "asleep") bee.hit.style.pointerEvents = "auto"; this.validate("scroll"); }, 160);
       }, { passive: true });
       const mo = new MutationObserver((list) => {
-        if (list.every((m) => m.target.closest && m.target.closest(".bb-layer, .bb-dev, .bb-map"))) return;
+        if (list.every((m) => m.target.closest && m.target.closest(".bb-layer, .bb-dev, .bb-map, .bb-bed"))) return;
+        if (BED()) BED().ensure();
+        const sh = document.getElementById("sheet");
+        this.sheetOpen = !!(sh && !sh.hidden);
         clearTimeout(mutT);
         mutT = setTimeout(() => { const r = this.pendingTab ? "tab" : "change"; this.pendingTab = false; this.validate(r); }, 180);
       });
       mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "open"] });
-      const onResize = () => { bee.x = clamp(bee.x, 0, innerWidth - bee.w); bee.y = clamp(bee.y, 0, innerHeight - bee.h); this.validate("resize"); };
+      const onResize = () => { if (this.mode === "idle") { bee.x = clamp(bee.x, 0, innerWidth - bee.w); bee.y = clamp(bee.y, 0, innerHeight - bee.h); } this.validate("resize"); };
       addEventListener("resize", onResize);
       if (window.visualViewport) visualViewport.addEventListener("resize", onResize);
       addEventListener("focusin", () => setTimeout(() => this.validate("focus"), 250));
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) this.validate("back"); });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) { this.hiddenAt = Date.now(); SND().purrStop(); return; }
+        this.validate("back");
+        if (this.mode === "idle" && this.hiddenAt && Date.now() - this.hiddenAt > 30000) this.later(500, () => this.wave());
+      });
     },
 
-    // debug: paint the safe-spot grid
     drawMap(S = this.lastScan) {
       let c = document.querySelector(".bb-map");
       if (!this.debugMap) { c && c.remove(); return; }
@@ -621,27 +1046,28 @@
     hide() {
       if (!this.bee) return;
       this.paused = true;
+      SND().purrStop();
       this.bee.layer.style.display = "none";
       document.body.classList.remove("bb-on");
     },
     show() {
       if (!this.bee) return;
-      const bee = this.bee;
       this.paused = false;
-      bee.layer.style.display = "";
+      this.bee.layer.style.display = "";
       document.body.classList.add("bb-on");
+      if (BED()) BED().ensure();
+      if (this.mode === "asleep") return;
+      const bee = this.bee;
       const spot = this.findSpot({ prefer: this.home() });
-      if (spot) { bee.flight = null; bee.x = innerWidth + 20; bee.y = spot.y - 60; bee.flyTo(spot.x, spot.y, { kind: "fly" }); }
+      if (spot) { bee.flight = null; bee.x = innerWidth + 20; bee.y = spot.y - 60; bee.flyTo(spot.x, spot.y, { kind: "fly", onLand: () => this.wave() }); }
     },
 
-    // public helpers
     setExpression(n) { this.bee.setExpression(n); },
     get expression() { return this.bee.expr; },
     flyHome() { const s = this.findSpot({ prefer: this.home() }); if (s) this.bee.flyTo(s.x, s.y); },
     setTimeScale(v) { this.bee.timeScale = v; },
     attachProp(svg) { this.bee.el.prop.innerHTML = svg || ""; },
     on(ev, fn) { this.bee.on(ev, fn); },
-    // for recording previews frame by frame
     debug: {
       manual(on) { Bumble.bee.manual = on; },
       step(ms) { Bumble.bee.tick(ms / 1000); },

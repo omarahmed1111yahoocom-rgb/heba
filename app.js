@@ -830,6 +830,8 @@ function viewSettings() {
   <section class="card">
     <div class="set-row"><label for="s-bumble">Bumble 🐝<span class="hint">your little bee who floats around and looks at you</span></label>
       <span class="switch"><input type="checkbox" id="s-bumble" data-bee-toggle ${window.BumbleBoot && !window.BumbleBoot.enabled() ? "" : "checked"}><span></span></span></div>
+    <div class="set-row"><label for="s-bumble-snd">His little sounds 🔊<span class="hint">chirps and giggles (quiet when your phone is on silent)</span></label>
+      <span class="switch"><input type="checkbox" id="s-bumble-snd" data-bee-sound ${window.BumbleSound && !window.BumbleSound.enabled() ? "" : "checked"}><span></span></span></div>
   </section>
 
   <section class="card omar-sees">
