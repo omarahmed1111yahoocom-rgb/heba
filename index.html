@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Heba 💕</title>
+  <meta name="description" content="A little app made with love for Heba: water, meals and prayers.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Heba 💕">
+  <meta name="theme-color" content="#ffe4ee">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- shown in Safari before she adds the app to her home screen -->
+  <section id="install" class="screen" hidden>
+    <div class="install-card">
+      <img class="install-icon" src="icons/icon-512.png" alt="" width="104" height="104">
+      <h1>Hi Heba 🌸</h1>
+      <p class="lead">Someone made you a little app to remind you to drink water, eat, and pray 💕</p>
+      <p class="lead small">Let's put it on your home screen (it takes 20 seconds):</p>
+      <ol class="steps">
+        <li>
+          <span class="step-num">1</span>
+          <span>Tap the <b>Share</b> button
+            <svg class="share-ico" viewBox="0 0 24 24" aria-label="Share"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            in Safari <span class="muted">(on new iPhones it's inside the <b>•••</b> button)</span></span>
+        </li>
+        <li><span class="step-num">2</span><span>Scroll down and tap <b>Add to Home Screen</b> ➕</span></li>
+        <li><span class="step-num">3</span><span>Keep <b>Open as Web App</b> on, then tap <b>Add</b></span></li>
+        <li><span class="step-num">4</span><span>Open <b>Heba 💕</b> from your home screen 🎉</span></li>
+      </ol>
+      <p class="muted tiny">Opened this inside Instagram or another app? Open the link in <b>Safari</b> first.</p>
+      <button class="link-btn" id="skipInstall">Just look around first →</button>
+    </div>
+  </section>
+
+  <main id="app" class="screen" hidden>
+    <div id="view"></div>
+  </main>
+
+  <nav id="tabs" class="tabs" hidden>
+    <button data-tab="today" class="active"><span>🌸</span>Today</button>
+    <button data-tab="history"><span>📅</span>My week</button>
+    <button data-tab="settings"><span>⚙️</span>Settings</button>
+  </nav>
+
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-card">
+      <div class="sheet-emoji" id="sheetEmoji">💧</div>
+      <h2 id="sheetTitle"></h2>
+      <button class="big-btn" id="sheetYes"></button>
+      <button class="link-btn" id="sheetNo">Not yet 🙈</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <div id="fx" aria-hidden="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
