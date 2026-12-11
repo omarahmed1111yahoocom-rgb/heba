@@ -19,6 +19,14 @@
   100% { transform: translate(var(--dx), -56px) scale(.8); opacity: 0; }
 }
 
+.bb-p-dust { animation-name: bb-dust; animation-duration: .9s; }
+@keyframes bb-dust { 0% { transform: translate(0, 0) scale(.5); opacity: 0; } 20% { opacity: .9; } 100% { transform: translate(var(--dx), -8px) scale(1.1); opacity: 0; } }
+.bb-music { position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #FF8FB4; background: #fff;
+  color: #B05C86; font: 700 16px/1 ui-rounded, system-ui; padding: 0; pointer-events: auto; box-shadow: 0 4px 10px rgba(120,80,160,.22);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; animation: bb-pulse 1.6s ease-in-out infinite; }
+.bb-music.on { background: #FF8FB4; color: #fff; animation: none; }
+@keyframes bb-pulse { 50% { transform: scale(1.08); } }
+
 /* his bed lives in the empty top-right corner of each page header */
 .bb-on header.hello { position: relative; padding-right: 74px; }
 .bb-bed { display: none; }

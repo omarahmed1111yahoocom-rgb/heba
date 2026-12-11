@@ -81,7 +81,7 @@
     enabled,
     setEnabled(on) {
       try { localStorage.setItem(KEY, on ? "on" : "off"); } catch { /* private mode */ }
-      if (!on) S.purrStop();
+      if (!on) { S.purrStop(); S.humStop(); }
       else unlock();
     },
     // tiny "bip" — p scales the pitch
@@ -106,6 +106,59 @@
     sigh() { noise({ dur: 0.9, vol: 0.06, f0: 1300, f1: 450, q: 0.6, attack: 0.25, release: 0.4 }); tone({ f0: 300, f1: 190, dur: 0.7, vol: 0.035, attack: 0.2, release: 0.3 }); },
     snore(at = 0) { noise({ dur: 0.75, vol: 0.045, f0: 380, f1: 300, q: 0.7, type: "lowpass", attack: 0.35, release: 0.25, at }); tone({ f0: 950, f1: 1250, dur: 0.35, vol: 0.018, at: at + 1.0, release: 0.2 }); },
     yawn() { tone({ f0: 540, f1: 290, dur: 0.85, vol: 0.09, vib: 7, rate: 5, attack: 0.08 }); noise({ dur: 0.7, vol: 0.035, f0: 900, f1: 500, attack: 0.2 }); },
+    scribble() { noise({ dur: 0.07 + Math.random() * 0.06, vol: 0.022, f0: 3200, f1: 2600, q: 1.4, attack: 0.01, release: 0.04 }); },
+    tada() { [1, 1.26, 1.5].forEach((p, i) => S.chirp(p, i * 0.11, 0.12)); tone({ f0: 1800, f1: 2400, dur: 0.12, vol: 0.06, at: 0.36 }); },
+    hup() { tone({ type: "triangle", f0: 300, f1: 430, dur: 0.09, vol: 0.09 }); },
+    thud() { tone({ f0: 140, f1: 70, dur: 0.12, vol: 0.14 }); noise({ dur: 0.08, vol: 0.04, f0: 500, f1: 300 }); },
+    proud() { tone({ type: "triangle", f0: 520, f1: 780, dur: 0.12, vol: 0.11 }); tone({ type: "triangle", f0: 780, f1: 1180, dur: 0.16, vol: 0.11, at: 0.14 }); },
+    slurp() { noise({ dur: 0.35, vol: 0.04, f0: 900, f1: 2400, q: 3, attack: 0.04 }); tone({ f0: 500, f1: 900, dur: 0.25, vol: 0.03, at: 0.05 }); },
+    ahh() { tone({ f0: 700, f1: 520, dur: 0.45, vol: 0.09, vib: 6, rate: 5, attack: 0.05 }); },
+    // soft hummed tune (voice-like, no instruments) + light rain, only when she asks for it
+    humStart() {
+      if (!ready() || S.hum) return;
+      const melody = [[659, 1], [784, 1], [880, 1], [784, 1], [659, 2], [587, 1], [523, 1], [587, 1], [659, 1], [784, 2], [659, 2],
+        [880, 1], [784, 1], [659, 1], [587, 1], [523, 2], [440, 1], [523, 1], [587, 3], [0, 1]];
+      const beat = 60 / 84;
+      const out = ctx.createGain(); out.gain.value = 0.0001; out.connect(master);
+      out.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.6);
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1050; lp.Q.value = 0.7; lp.connect(out);
+      // rain bed
+      const rs = ctx.createBufferSource(), rf = ctx.createBiquadFilter(), rg = ctx.createGain();
+      rs.buffer = noiseBuf; rs.loop = true; rf.type = "bandpass"; rf.frequency.value = 2600; rf.Q.value = 0.5; rg.gain.value = 0.012;
+      rs.connect(rf).connect(rg).connect(out); rs.start();
+      const H = (S.hum = { out, rs, i: 0, next: ctx.currentTime + 0.15, timer: 0 });
+      const note = (f, t, d) => {
+        const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+        o.type = "sine"; o.frequency.value = f; o2.type = "triangle"; o2.frequency.value = f / 2;
+        l.frequency.value = 5; lg.gain.value = f * 0.008; l.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+        const g2 = ctx.createGain(); g2.gain.value = 0.35;
+        o.connect(g); o2.connect(g2).connect(g); g.connect(lp);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.075, t + 0.07);
+        g.gain.setValueAtTime(0.07, t + d * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + d * 0.98);
+        [o, o2, l].forEach((x) => { x.start(t); x.stop(t + d); });
+      };
+      const pump = () => {
+        if (S.hum !== H) return;
+        while (H.next < ctx.currentTime + 0.6) {
+          const [f, b] = melody[H.i % melody.length];
+          if (f) note(f, H.next, b * beat);
+          H.next += b * beat; H.i++;
+        }
+        H.timer = setTimeout(pump, 200);
+      };
+      pump();
+    },
+    humStop() {
+      const H = S.hum;
+      if (!H) return;
+      S.hum = null;
+      clearTimeout(H.timer);
+      const t = ctx.currentTime;
+      H.out.gain.cancelScheduledValues(t); H.out.gain.setValueAtTime(H.out.gain.value, t); H.out.gain.linearRampToValueAtTime(0.0001, t + 0.4);
+      H.rs.stop(t + 0.45);
+      setTimeout(() => H.out.disconnect(), 700);
+    },
+    hum: null,
     // warm low buzz while she holds her finger on him
     purrStart() {
       if (!ready() || purr) return;

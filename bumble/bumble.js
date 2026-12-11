@@ -203,8 +203,11 @@
       this.prevPos = { x: this.x, y: this.y };
       this.resting = false;
       // pose targets and their eased values
-      this.tgt = { turn: 0, cloud: 0, cap: 0, sizeK: 1, arms: "rest", tilt: 0 };
-      this.P = { turn: 0, cloud: 0, cap: 0, sizeK: 1, armL: 0, armR: 0, tilt: 0, leanA: 0, leanX: 0, leanY: 0 };
+      this.tgt = { turn: 0, cloud: 0, cap: 0, sizeK: 1, arms: "rest", tilt: 0, phones: 0, sweat: 0, bang: 0 };
+      this.P = { turn: 0, cloud: 0, cap: 0, sizeK: 1, armL: 0, armR: 0, tilt: 0, leanA: 0, leanX: 0, leanY: 0, phones: 0, sweat: 0, bang: 0 };
+      this.armFn = null;                                   // hobbies drive his arms
+      this.armAngles = [0, 0];
+      this.headBob = 0; this.bodyBob = 0;
       this.lean = null;                                    // finger point he leans into
       this.carried = null;                                 // {x, y} where his top should go
       this.tossed = null;                                  // {vx, vy}
@@ -221,7 +224,7 @@
     build() {
       const layer = document.createElement("div");
       layer.className = "bb-layer";
-      layer.innerHTML = `<div class="bb-shadow"></div><div class="bb-root"><div class="bb-flip">${ART.build()}</div><div class="bb-hit" aria-label="Bumble the bee"></div></div><div class="bb-bedfront" hidden></div><div class="bb-fxl"></div>`;
+      layer.innerHTML = `<div class="bb-shadow"></div><div class="bb-root"><div class="bb-flip">${ART.build()}</div><div class="bb-hit" aria-label="Bumble the bee"></div></div><div class="bb-bedfront" hidden></div><div class="bb-fxl"></div><button class="bb-music" type="button" hidden aria-label="Play Bumble's tune">♪</button>`;
       document.body.appendChild(layer);
       this.layer = layer;
       this.root = layer.querySelector(".bb-root");
@@ -230,6 +233,7 @@
       this.hit = layer.querySelector(".bb-hit");
       this.bedFront = layer.querySelector(".bb-bedfront");
       this.fxl = layer.querySelector(".bb-fxl");
+      this.music = layer.querySelector(".bb-music");
       this.root.style.width = this.w + "px";
       this.root.style.height = this.h + "px";
       const q = (s) => this.root.querySelector(s);
@@ -246,6 +250,7 @@
         cheeks: qa(".bb-cheek"), blushLines: q(".bb-blushlines"), brows: q(".bb-brows"),
         mouths: qa(".bb-mouth"), zzz: q(".bb-zzz"), zs: qa(".bb-z"), hearts: q(".bb-hearts"), hs: qa(".bb-fxheart"),
         stars: q(".bb-stars"), ss: qa(".bb-star"), prop: q(".bb-prop"), arms: qa(".bb-arm"), cap: q(".bb-cap"), cloud: q(".bb-cloud"),
+        phones: q(".bb-phones"), sweat: q(".bb-sweat"), bang: q(".bb-bang"), propsTop: q(".bb-props-top"),
       };
       this.el.mouths.forEach((m) => (this.mouthW[m.dataset.m] = m.dataset.m === "smile" ? 1 : 0));
     }
@@ -316,7 +321,8 @@
       P.cap = ease(P.cap, TG.cap, dt, 6);
       P.sizeK = ease(P.sizeK, TG.sizeK, dt, 5);
       P.tilt = ease(P.tilt, TG.tilt, dt, 5);
-      const [aL, aR] = (ARM_POSES[TG.arms] || ARM_POSES.rest)(t);
+      P.phones = ease(P.phones, TG.phones, dt, 7); P.sweat = ease(P.sweat, TG.sweat, dt, 5); P.bang = ease(P.bang, TG.bang, dt, 14);
+      const [aL, aR] = this.armFn ? this.armFn(t) : (ARM_POSES[TG.arms] || ARM_POSES.rest)(t);
       P.armL = ease(P.armL, aL, dt, 10); P.armR = ease(P.armR, aR, dt, 10);
 
       // ── where is he? (bed, her finger, a toss, a flight) ──
@@ -366,7 +372,7 @@
       // ── body: hover, lean, wiggle, spin, dangle, size ──
       const hov = (rm ? 0.25 : E.hover) * (this.carried || this.anchor ? 0.3 : 1);
       const hx = Math.sin(t * 0.93) * 1.8 * hov;
-      let hy = Math.sin(t * 1.85) * 3.4 * hov + (name === "happy_squint" && !this.carried ? -Math.abs(Math.sin(t * 4.2)) * 2.5 : 0);
+      let hy = Math.sin(t * 1.85) * 3.4 * hov + (name === "happy_squint" && !this.carried ? -Math.abs(Math.sin(t * 4.2)) * 2.5 : 0) + this.bodyBob;
       let spinA = 0;
       if (this.spin) {
         this.spin.t += dt / this.spin.dur;
@@ -446,11 +452,16 @@
 
       // ── head + face turning ──
       const hwob = E.spiral * Math.sin(t * 5.5) * 7;
-      const tilt = lx * 7 + hwob - (name === "sad_puppy" ? 5 : 0) + (name === "blush" ? -4 : 0) + (name === "asleep" ? 9 : 0) + (name === "hug" ? -6 : 0);
+      const tilt = lx * 7 + hwob - (name === "sad_puppy" ? 5 : 0) + (name === "blush" ? -4 : 0) + (name === "asleep" ? 9 : 0) + (name === "hug" ? -6 : 0) + this.headBob;
       this.el.head.setAttribute("transform", `translate(${(lx * 1.6).toFixed(2)} ${(ly * 1.3).toFixed(2)}) rotate(${tilt.toFixed(2)} ${G.neck.x} ${G.neck.y})`);
       const tn = P.turn;
       this.el.face.setAttribute("transform", `translate(${(tn * 60).toFixed(2)} 0) translate(92 108) scale(${(1 - 0.32 * Math.abs(tn)).toFixed(3)} 1) translate(-92 -108)`);
       this.el.cap.setAttribute("opacity", P.cap.toFixed(2));
+      this.el.phones.setAttribute("opacity", P.phones.toFixed(2));
+      this.el.sweat.setAttribute("opacity", (P.sweat * (0.75 + 0.25 * Math.sin(t * 4))).toFixed(2));
+      if (P.sweat > 0.02) this.el.sweat.setAttribute("transform", `translate(0 ${(Math.sin(t * 3) * 1.5).toFixed(2)})`);
+      this.el.bang.setAttribute("opacity", P.bang.toFixed(2));
+      this.el.bang.setAttribute("transform", `translate(146 30) scale(${(0.6 + 0.4 * P.bang).toFixed(3)})`);
       this.el.cloud.setAttribute("opacity", P.cloud.toFixed(2));
       if (P.cloud > 0.02) this.el.cloud.setAttribute("transform", `translate(${(Math.sin(t * 1.3) * 3).toFixed(1)} ${(Math.sin(t * 2.1) * 1.5).toFixed(1)})`);
 
@@ -501,7 +512,8 @@
       this.el.arms.forEach((a, i) => {
         const [sx0, sy0] = G.arms[i].shoulder;
         const sway = Math.sin(t * 1.85 + (i ? 0.6 : 0)) * 3 * hov + Math.sin(this.wingPhase * 0.5) * 6 * this.flyAmt * (this.carried ? 0 : 1);
-        const ang = (i ? P.armR : P.armL) + (i ? -1 : 1) * sway;
+        const ang = (i ? P.armR : P.armL) + (this.armFn ? 0 : (i ? -1 : 1) * sway);
+        this.armAngles[i] = ang;
         a.setAttribute("transform", `rotate(${ang.toFixed(2)} ${sx0} ${sy0})`);
       });
 
@@ -574,7 +586,10 @@
       this.bindInput();
       this.bindGestures();
       this.watchPage();
-      bee.on("tick", () => this.onTick());
+      bee.on("tick", (dt) => this.onTick(dt));
+      this.lastActive = performance.now();
+      this.idleWait = rand(30000, 55000);
+      bee.music.addEventListener("click", (e) => { e.stopPropagation(); this.toggleMusic(); });
       bee.on("bounce", () => SND().boing());
       bee.on("tossEnd", () => this.afterToss());
       requestAnimationFrame(() => this.arrive());
@@ -604,6 +619,11 @@
       if (store.get(ASLEEP_KEY) === "1" && BED() && BED().rect()) { this.sleepNow(true); return; }
       const spot = this.findSpot({ prefer: this.home() });
       if (!spot) return;
+      if (window.BumbleHobbies && Math.random() < 0.45) {
+        bee.x = spot.x; bee.y = spot.y; bee.resting = true; bee.hit.style.pointerEvents = "auto";
+        this.startHobby(this.pickHobby(), true);
+        return;
+      }
       bee.x = innerWidth + 20; bee.y = spot.y - 60;
       SND().flutter(0.5, 0.04);
       bee.flyTo(spot.x, spot.y, { kind: "fly", onLand: () => this.later(250, () => this.wave()) });
@@ -617,7 +637,7 @@
       this.later(1300, () => { if (bee.tgt.arms === "wave") bee.tgt.arms = "rest"; });
     },
 
-    ignoreEls() { return [this.bee.hit]; },
+    ignoreEls() { return [this.bee.hit, this.bee.music]; },
     safeTop() {
       if (this._safeTop == null) {
         const p = document.createElement("div");
@@ -650,7 +670,7 @@
 
     validate(reason) {
       const bee = this.bee;
-      if (bee.flight || this.paused || this.mode !== "idle") return;
+      if (bee.flight || this.paused || (this.mode !== "idle" && this.mode !== "hobby")) return;
       const [cx, cy] = bee.center();
       const blocked = Spots.blocked(bee.x, bee.y, bee.w, bee.h, this.ignoreEls());
       const off = bee.x > innerWidth - bee.w * 0.45 || bee.y > innerHeight - bee.h * 0.6 || bee.y < -bee.h * 0.3 || bee.x < -bee.w * 0.55;
@@ -668,6 +688,7 @@
         }
       }
       if (move && spot) {
+        if (this.mode === "hobby") this.stopHobby();
         bee.flyTo(spot.x, spot.y, { kind: reason === "tab" || Math.hypot(spot.x - bee.x, spot.y - bee.y) > 160 ? "fly" : "hop" });
         if (reason !== "tab") SND().flutter(0.25, 0.03);
         bee.emit("relocate", { reason, blocked, spot });
@@ -681,7 +702,12 @@
       const dx = rand(-22, 22);
       d.style.left = x + "px"; d.style.top = y + "px";
       d.style.setProperty("--dx", dx.toFixed(0) + "px");
-      d.innerHTML = kind === "heart"
+      if (kind === "dust") d.style.setProperty("--dx", (-24 - rand(0, 20)).toFixed(0) + "px");
+      d.innerHTML = kind === "note"
+        ? `<svg viewBox="0 0 16 18" width="16" height="18"><path d="M6 2 L14 0 V11.5 A3 2.6 0 1 1 12 9.2 V4.2 L8 5.2 V13.5 A3 2.6 0 1 1 6 11.2Z" fill="${rand(0, 1) < 0.5 ? "#B79CFF" : "#FF8FB4"}" stroke="#2C221E" stroke-width="1"/></svg>`
+        : kind === "dust"
+        ? `<svg viewBox="-6 -6 12 12" width="12" height="12"><circle r="4.5" fill="#FFE7A8" stroke="#E0B25A" stroke-width="1"/></svg>`
+        : kind === "heart"
         ? `<svg viewBox="-8 -8 16 15" width="18" height="17"><path d="M0 5 C-7 0 -6 -6 -2.6 -6 C-1.2 -6 -0.3 -5 0 -3.8 C0.3 -5 1.2 -6 2.6 -6 C6 -6 7 0 0 5Z" fill="#FF6F9C" stroke="#2C221E" stroke-width="1"/></svg>`
         : `<svg viewBox="-10 -10 20 20" width="16" height="16"><path d="M0 -9 Q1.6 -1.6 9 0 Q1.6 1.6 0 9 Q-1.6 1.6 -9 0 Q-1.6 -1.6 0 -9Z" fill="${["#FFD95A", "#8FD8FF", "#FFB3CB"][Math.floor(rand(0, 3))]}"/></svg>`;
       this.bee.fxl.appendChild(d);
@@ -765,6 +791,7 @@
 
     tap() {
       const bee = this.bee;
+      if (this.mode === "hobby") { this.noticeHobby(); return; }
       const now = performance.now();
       this.taps = now - (this.lastTap || 0) < 520 ? (this.taps || 0) + 1 : 1;
       this.lastTap = now;
@@ -796,6 +823,7 @@
 
     startHug(x, y) {
       const bee = this.bee;
+      if (this.mode === "hobby") this.stopHobby();
       this.mode = "hug";
       bee.force("hug");
       bee.lean = { x, y };
@@ -817,6 +845,7 @@
 
     startPet() {
       const bee = this.bee;
+      if (this.mode === "hobby") this.stopHobby();
       this.mode = "pet";
       bee.force("happy_squint");
       SND().trill();
@@ -836,6 +865,7 @@
 
     startCarry(x, y) {
       const bee = this.bee;
+      if (this.mode === "hobby") this.stopHobby();
       this.mode = "carry";
       bee.flight = null;
       bee.force("happy_squint");
@@ -902,6 +932,7 @@
     bedTap() {
       if (this.paused) return;
       if (this.mode === "asleep") this.wake();
+      else if (this.mode === "hobby") { this.stopHobby(); this.tuckIn(); }
       else if (this.mode === "idle") this.tuckIn();
     },
     bedSpot() {
@@ -959,9 +990,98 @@
       });
     },
 
-    // every frame: bed blanket, dimming under popups
-    onTick() {
+    // ── hobbies ──
+    pickHobby() {
+      const names = Object.keys(window.BumbleHobbies || {}).filter((n) => typeof window.BumbleHobbies[n] === "object" && n !== this.lastHobby);
+      return names[Math.floor(rand(0, names.length))];
+    },
+    startHobby(name, caught) {
+      const H = window.BumbleHobbies, impl = H && H[name];
+      if (!impl || this.mode !== "idle" || this.paused) return false;
       const bee = this.bee;
+      this.mode = "hobby";
+      this.lastHobby = name;
+      const h = (this.hobby = { name, impl, bee, ctl: this, snd: SND(), layer: bee.el.propsTop, t: 0, phase: "doing", caught: !!caught, dur: caught ? 8 : rand(14, 22) });
+      bee.el.propsTop.innerHTML = "";
+      bee.force(impl.face);
+      bee.armFn = (t) => impl.arms(h, t);
+      impl.start(h);
+      bee.emit("hobby", name);
+      return true;
+    },
+    hobbyTick(dt) {
+      const h = this.hobby;
+      h.t += dt;
+      h.impl.update(h, dt);
+      if (h.phase === "doing" && h.t > h.dur) { if (h.caught) this.noticeHobby(); else this.finishHobby(false); }
+    },
+    noticeHobby() {
+      const h = this.hobby, bee = this.bee;
+      if (!h || h.phase !== "doing") return;
+      h.phase = "noticed";
+      bee.tgt.bang = 1;
+      bee.startle();
+      SND().peek();
+      this.later(480, () => { if (this.hobby === h) this.finishHobby(true); });
+      this.later(900, () => { bee.tgt.bang = 0; });
+    },
+    finishHobby(wave) {
+      const h = this.hobby, bee = this.bee;
+      if (!h || h.phase === "finale") return;
+      h.phase = "finale";
+      bee.force("happy_squint");
+      const ms = h.impl.finale(h) || 1500;
+      this.burst("spark", 3);
+      this.later(ms, () => { if (this.hobby === h) this.endHobby(wave); });
+    },
+    endHobby(wave) {
+      this.stopHobby();
+      this.mode = "idle";
+      this.lastHobbyEnd = performance.now();
+      this.lastActive = performance.now();
+      this.idleWait = rand(35000, 70000);
+      if (wave) this.wave();
+    },
+    // stop right away (she grabbed him, tucked him in, or the page changed under him)
+    stopHobby() {
+      const h = this.hobby, bee = this.bee;
+      if (!h) return;
+      this.hobby = null;
+      h.impl.end && h.impl.end(h);
+      bee.el.propsTop.innerHTML = "";
+      bee.armFn = null; bee.headBob = 0; bee.bodyBob = 0;
+      bee.tgt.phones = 0; bee.tgt.sweat = 0; bee.tgt.bang = 0;
+      bee.force(null);
+      this.showMusic(false);
+      if (this.mode === "hobby") this.mode = "idle";
+    },
+    showMusic(on) {
+      const m = this.bee.music;
+      m.hidden = !on;
+      if (!on) SND().humStop();
+      this.musicLabel();
+    },
+    toggleMusic() {
+      const S = SND();
+      if (S.hum) S.humStop(); else S.humStart();
+      this.musicLabel();
+    },
+    musicLabel() {
+      const m = this.bee.music, S = window.BumbleSound;
+      const on = !!(S && S.hum);
+      m.classList.toggle("on", on);
+      m.textContent = S && !S.enabled() ? "🔇" : on ? "♪" : "♪";
+      m.setAttribute("aria-label", on ? "Stop Bumble's tune" : "Play Bumble's tune");
+    },
+
+    // every frame: bed blanket, dimming under popups
+    onTick(dt) {
+      const bee = this.bee;
+      if (this.hobby) this.hobbyTick(dt);
+      if (!bee.music.hidden) { bee.music.style.left = (bee.x + bee.w * 0.02).toFixed(1) + "px"; bee.music.style.top = (bee.y + bee.h * 0.06).toFixed(1) + "px"; }
+      const now = performance.now();
+      if (this.mode === "idle" && !bee.flight && bee.resting && !this.paused && window.BumbleHobbies &&
+          now - this.lastActive > this.idleWait && now - (this.lastHobbyEnd ?? -1e9) > 45000) this.startHobby(this.pickHobby(), false);
       const asleep = this.mode === "asleep" && bee.anchor;
       const r = asleep ? BED() && BED().rect() : null;
       if (r) {
@@ -986,13 +1106,18 @@
         if (this.paused) return;
         const tab = e.target.closest && e.target.closest("[data-tab]");
         if (tab) this.pendingTab = true;
-        if (e.target === bee.hit || (e.target.closest && e.target.closest(".bb-bed"))) return;
+        this.lastActive = performance.now();
+        if (e.target === bee.hit || e.target === bee.music || (e.target.closest && e.target.closest(".bb-bed"))) return;
         if (this.mode === "asleep") return;
+        if (this.mode === "hobby") {
+          if (this.hobby && this.hobby.phase === "doing" && (this.hobby.caught || near(e.clientX, e.clientY))) this.noticeHobby();
+          return;
+        }
         bee.lookAtPoint(e.clientX, e.clientY);
         if (bee.flight || this.mode !== "idle") return;
         if (near(e.clientX, e.clientY)) this.dodge(e.clientX, e.clientY);
       }, { passive: true, capture: true });
-      addEventListener("touchmove", (e) => { const t = e.touches[0]; if (t && this.mode !== "asleep") bee.lookAtPoint(t.clientX, t.clientY); }, { passive: true });
+      addEventListener("touchmove", (e) => { this.lastActive = performance.now(); const t = e.touches[0]; if (t && this.mode !== "asleep") bee.lookAtPoint(t.clientX, t.clientY); }, { passive: true });
       bee.on("land", () => { if (!this.scrolling) bee.hit.style.pointerEvents = "auto"; });
     },
 
@@ -1001,6 +1126,7 @@
       let scrollT, mutT;
       addEventListener("scroll", () => {
         this.scrolling = true;
+        this.lastActive = performance.now();
         if (this.mode !== "asleep") bee.hit.style.pointerEvents = "none";
         clearTimeout(scrollT);
         scrollT = setTimeout(() => { this.scrolling = false; if (bee.resting || this.mode === "asleep") bee.hit.style.pointerEvents = "auto"; this.validate("scroll"); }, 160);
@@ -1017,11 +1143,14 @@
       const onResize = () => { if (this.mode === "idle") { bee.x = clamp(bee.x, 0, innerWidth - bee.w); bee.y = clamp(bee.y, 0, innerHeight - bee.h); } this.validate("resize"); };
       addEventListener("resize", onResize);
       if (window.visualViewport) visualViewport.addEventListener("resize", onResize);
-      addEventListener("focusin", () => setTimeout(() => this.validate("focus"), 250));
+      addEventListener("focusin", (e) => { if (e.target.closest && e.target.closest(".bb-layer")) return; setTimeout(() => this.validate("focus"), 250); });
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden) { this.hiddenAt = Date.now(); SND().purrStop(); return; }
+        if (document.hidden) { this.hiddenAt = Date.now(); SND().purrStop(); SND().humStop(); this.musicLabel(); return; }
         this.validate("back");
-        if (this.mode === "idle" && this.hiddenAt && Date.now() - this.hiddenAt > 30000) this.later(500, () => this.wave());
+        if (this.mode === "idle" && this.hiddenAt && Date.now() - this.hiddenAt > 30000) {
+          if (window.BumbleHobbies && Math.random() < 0.5) this.startHobby(this.pickHobby(), true);
+          else this.later(500, () => this.wave());
+        }
       });
     },
 
@@ -1047,6 +1176,7 @@
       if (!this.bee) return;
       this.paused = true;
       SND().purrStop();
+      this.stopHobby();
       this.bee.layer.style.display = "none";
       document.body.classList.remove("bb-on");
     },
@@ -1064,6 +1194,7 @@
 
     setExpression(n) { this.bee.setExpression(n); },
     get expression() { return this.bee.expr; },
+    startHobbyNow(name, caught) { if (this.mode === "hobby") this.stopHobby(); return this.startHobby(name, caught); },
     flyHome() { const s = this.findSpot({ prefer: this.home() }); if (s) this.bee.flyTo(s.x, s.y); },
     setTimeScale(v) { this.bee.timeScale = v; },
     attachProp(svg) { this.bee.el.prop.innerHTML = svg || ""; },

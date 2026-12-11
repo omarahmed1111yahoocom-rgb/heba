@@ -42,6 +42,14 @@
           <button data-d="bed">💤 Bed</button>
           <button data-d="toss">🌀 Toss</button>
         </div>
+        <div class="bb-dev-row">
+          <button data-hobby="drawing">🎨 Draw</button>
+          <button data-hobby="training">🏋️ Train</button>
+          <button data-hobby="vibing">🎧 Vibe</button>
+          <button data-hobby="snacking">🧃 Snack</button>
+          <button data-hobby="tidying">🧹 Tidy</button>
+          <button data-d="catch">👀 Catch him</button>
+        </div>
         <div class="bb-dev-info" id="bbInfo">Fake data · touch anywhere and he looks at your finger</div>
       </div>`;
     document.body.appendChild(d);
@@ -52,12 +60,14 @@
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.face) { B.setExpression(b.dataset.face); mark(); return; }
+      if (b.dataset.hobby) { B.startHobbyNow(b.dataset.hobby, false); return; }
       const a = b.dataset.d;
       if (a === "min") { d.classList.add("min"); sessionStorage.setItem("bbDevOpen", "0"); }
       if (a === "open") { d.classList.remove("min"); sessionStorage.setItem("bbDevOpen", "1"); }
       if (a === "home") B.flyHome();
       if (a === "map") { B.debugMap = !B.debugMap; b.classList.toggle("on", B.debugMap); B.findSpot({}); B.drawMap(); }
       if (a === "slow") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); B.setTimeScale(on ? 0.25 : 1); }
+      if (a === "catch") B.noticeHobby();
       if (a === "tap") B.tap();
       if (a === "sulk") B.sulk();
       if (a === "hug") { const [x, y] = B.bee.center(); B.startHug(x, y); setTimeout(() => B.endHug(), 2000); }
