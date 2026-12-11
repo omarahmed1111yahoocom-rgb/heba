@@ -827,6 +827,11 @@ function viewSettings() {
     ${sw("nightOn", "Bedtime reminder 🌙", "at your sleep time: put the phone down + a little recap of your day")}
   </section>
 
+  <section class="card">
+    <div class="set-row"><label for="s-bumble">Bumble 🐝<span class="hint">your little bee who floats around and looks at you</span></label>
+      <span class="switch"><input type="checkbox" id="s-bumble" data-bee-toggle ${window.BumbleBoot && !window.BumbleBoot.enabled() ? "" : "checked"}><span></span></span></div>
+  </section>
+
   <section class="card omar-sees">
     💌 <b>Omar can see your day</b> (water, meals, vitamins, mood and prayers) so he can cheer you on. He never sees your break days.
   </section>

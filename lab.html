@@ -69,9 +69,8 @@
   <!-- Bumble 🐝 (lab preview) -->
   <script src="bumble/bumble-art.js"></script>
   <script src="bumble/bumble.js"></script>
+  <script src="bumble/bumble-boot.js"></script>
   <script src="bumble/bumble-dev.js"></script>
-  <script>
-    addEventListener("load", () => setTimeout(() => { Bumble.mount({ size: 82 }); BumbleDev.init(); }, 450));
-  </script>
+  <script>BumbleBoot.onMount(() => BumbleDev.init());</script>
 </body>
 </html>

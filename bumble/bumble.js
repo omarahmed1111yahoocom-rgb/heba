@@ -222,7 +222,7 @@
         ants: qa(".bb-ant").map((g) => ({ g, tip: g.querySelector(".bb-ant-tip") })),
         cheeks: qa(".bb-cheek"), blushLines: q(".bb-blushlines"), brows: q(".bb-brows"),
         mouths: qa(".bb-mouth"), zzz: q(".bb-zzz"), zs: qa(".bb-z"), hearts: q(".bb-hearts"), hs: qa(".bb-fxheart"),
-        stars: q(".bb-stars"), ss: qa(".bb-star"), prop: q(".bb-prop"),
+        stars: q(".bb-stars"), ss: qa(".bb-star"), prop: q(".bb-prop"), arms: qa(".bb-arm"),
       };
       this.el.mouths.forEach((m) => (this.mouthW[m.dataset.m] = m.dataset.m === "smile" ? 1 : 0));
     }
@@ -395,7 +395,7 @@
         const sc = E.eyeScale * pop;
         e.inner.setAttribute("transform", `translate(${(lx * 2.2).toFixed(2)} ${(ly * 1.6).toFixed(2)}) scale(${sc.toFixed(3)} ${(sc * (1 - 0.75 * E.squint)).toFixed(3)})`);
         e.ball.setAttribute("opacity", (1 - E.squint) * (1 - E.spiral));
-        e.pupil.setAttribute("transform", `translate(${(lx * 3.6).toFixed(2)} ${(ly * 4).toFixed(2)}) scale(${E.pupil.toFixed(3)})`);
+        e.pupil.setAttribute("transform", `translate(${(lx * 4.2).toFixed(2)} ${(ly * 4.6).toFixed(2)}) scale(${E.pupil.toFixed(3)})`);
         e.shine.setAttribute("transform", `translate(${(lx * 1.1).toFixed(2)} ${(ly * 1.1).toFixed(2)})`);
         e.extra.forEach((x) => x.setAttribute("opacity", E.extraShine.toFixed(2)));
         e.lidT.setAttribute("transform", `translate(0 ${topY.toFixed(2)}) rotate(${(side * E.lidTilt).toFixed(2)})`);
@@ -409,8 +409,14 @@
       });
 
       // ── face details ──
-      this.el.cheeks.forEach((c) => { c.setAttribute("opacity", E.cheeks.toFixed(2)); c.setAttribute("transform", `scale(1)`); });
-      this.el.cheeks.forEach((c, i) => c.setAttribute("rx", (10 + E.blush * 2.5).toFixed(2)));
+      this.el.cheeks.forEach((c) => { c.setAttribute("opacity", E.cheeks.toFixed(2)); c.setAttribute("rx", (9.5 + E.blush * 2.8).toFixed(2)); });
+
+      // little arms sway with his float (and flap a bit while flying)
+      this.el.arms.forEach((a, i) => {
+        const [sx0, sy0] = G.arms[i].shoulder;
+        const sway = Math.sin(t * 1.85 + (i ? 0.6 : 0)) * 3 * hov + Math.sin(this.wingPhase * 0.5) * 9 * this.flyAmt;
+        a.setAttribute("transform", `rotate(${((i ? -1 : 1) * sway).toFixed(2)} ${sx0} ${sy0})`);
+      });
       this.el.blushLines.setAttribute("opacity", E.blush.toFixed(2));
       this.el.brows.setAttribute("opacity", E.brows.toFixed(2));
       this.el.mouths.forEach((m) => m.setAttribute("opacity", this.mouthW[m.dataset.m].toFixed(2)));
@@ -484,7 +490,7 @@
       let last = performance.now();
       const frame = (ms) => {
         if (!this.running) return;
-        if (!this.bee.manual) { this.bee.tick((ms - last) / 1000); }
+        if (!this.bee.manual && !this.paused) { this.bee.tick((ms - last) / 1000); }
         last = ms;
         requestAnimationFrame(frame);
       };
@@ -527,7 +533,7 @@
     // re-check where he sits (after scroll, popups, tab changes)
     validate(reason) {
       const bee = this.bee;
-      if (bee.flight) return;
+      if (bee.flight || this.paused) return;
       const cx = bee.x + bee.w / 2, cy = bee.y + bee.h / 2;
       const blocked = Spots.blocked(bee.x, bee.y, bee.w, bee.h, this.ignoreEls());
       const off = bee.x > innerWidth - bee.w * 0.45 || bee.y > innerHeight - bee.h * 0.6 || bee.y < -bee.h * 0.3;
@@ -559,6 +565,7 @@
       };
       addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.pointerType === "pen") bee.lookAtPoint(e.clientX, e.clientY); }, { passive: true });
       addEventListener("pointerdown", (e) => {
+        if (this.paused) return;
         bee.lookAtPoint(e.clientX, e.clientY);
         if (bee.flight) return;
         if (e.target === bee.hit) { this.dodge(e.clientX, e.clientY); return; }
@@ -608,6 +615,23 @@
         g.fillStyle = v === 3 ? "rgba(255,60,90,.28)" : "rgba(255,190,40,.18)";
         g.fillRect(q * cell + 1, r * cell + 1, cell - 2, cell - 2);
       }
+    },
+
+    // tuck him away / bring him back (Settings switch)
+    hide() {
+      if (!this.bee) return;
+      this.paused = true;
+      this.bee.layer.style.display = "none";
+      document.body.classList.remove("bb-on");
+    },
+    show() {
+      if (!this.bee) return;
+      const bee = this.bee;
+      this.paused = false;
+      bee.layer.style.display = "";
+      document.body.classList.add("bb-on");
+      const spot = this.findSpot({ prefer: this.home() });
+      if (spot) { bee.flight = null; bee.x = innerWidth + 20; bee.y = spot.y - 60; bee.flyTo(spot.x, spot.y, { kind: "fly" }); }
     },
 
     // public helpers
