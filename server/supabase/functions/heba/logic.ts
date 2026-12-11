@@ -10,6 +10,16 @@ export const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
 export type PrayerName = typeof PRAYERS[number];
 
 export type Med = { name: string; time: string };
+export type MealEntry = { at: string; type: string; what?: string };
+export const MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snack"] as const;
+export const mealName = (i: number): string => ["Breakfast", "Lunch", "Dinner"][i] ?? "Snack";
+export const MOODS = ["great", "good", "meh", "sad", "tired"] as const;
+
+/** Older entries were plain timestamps; newer ones say which meal and what she ate. */
+export function normalizeMeals(raw: unknown): MealEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((m) => typeof m === "string" ? { at: m, type: "Meal" } : m as MealEntry).filter((m) => m && typeof m.at === "string");
+}
 
 export type Settings = {
   waterOn: boolean;
@@ -208,6 +218,7 @@ export type ReminderEvent = {
   first?: boolean;
   prayer?: PrayerName;
   med?: number; // index into settings.meds
+  meal?: string; // Breakfast / Lunch / Dinner / Snack
 };
 
 export function eventsForDay(dev: DeviceLike, day: string): ReminderEvent[] {
@@ -224,7 +235,7 @@ export function eventsForDay(dev: DeviceLike, day: string): ReminderEvent[] {
   }
 
   if (s.mealsOn) {
-    s.meals.forEach((hhmm, i) => evs.push({ at: onAppDay(day, hhmm, tz), day, kind: "meal", key: `meal-${i}` }));
+    s.meals.forEach((hhmm, i) => evs.push({ at: onAppDay(day, hhmm, tz), day, kind: "meal", key: `meal-${i}`, meal: mealName(i) }));
   }
 
   if (s.medsOn) {
@@ -305,14 +316,14 @@ const WATER_MORNING: T[] = [
   ["🌸 Rise and shine, Heba", "First thing today: a few sips of water, {n} 💧"],
   ["☀️ Morning, {n}", "Wake up your body with some water 💦"],
 ];
+const MEAL_EMOJI: Record<string, string> = { Breakfast: "🥐", Lunch: "🍝", Dinner: "🍲", Snack: "🍪" };
 const MEAL: T[] = [
-  ["🍽️ Food time!", "Did you eat, {n}? Don't skip meals 🥺"],
-  ["🐝 Busy bee alert", "Even busy bees stop to eat, {n} 🍯"],
-  ["🍓 Yummy time", "Go eat something tasty, {n} 😋"],
-  ["📞 Your tummy is calling", "{N}, it says it's hungry 🍕"],
-  ["🥪 Snack attack!", "Eat something please, {n} 💕"],
-  ["🍝 Have you eaten yet?", "Eat well for me, {n} 🥰"],
-  ["🧁 Hungry?", "Go eat something yummy, {n} 🍽️"],
+  ["{E} {Meal} time!", "Did you eat your {meal}, {n}? Don't skip it 🥺"],
+  ["🐝 Busy bee alert", "Even busy bees stop for {meal}, {n} 🍯"],
+  ["{E} {Meal} o'clock", "Go eat something yummy, {n} 😋 Then tell me what you had"],
+  ["📞 Your tummy is calling", "{N}, it says it's {meal} time 🍽️"],
+  ["{E} Have you had {meal} yet?", "Eat well for me, {n} 🥰"],
+  ["🍓 Yummy time", "{Meal} is waiting for you, {n} 💕"],
 ];
 const PRAYER: T[] = [
   ["🤍 {P} time", "It's time for {P}, {n} 🕌"],
@@ -344,7 +355,7 @@ export function fill([title, body]: T, vars: Vars): T {
   return [f(title), f(body)];
 }
 
-export type DayLog = { water_ml: number; meals: string[]; prayers: Record<string, string>; meds: Record<string, string> };
+export type DayLog = { water_ml: number; meals: MealEntry[]; prayers: Record<string, string>; meds: Record<string, string> };
 
 export function messageFor(ev: ReminderEvent, nick: string, log: DayLog, s: Settings, expectedMl: number): T {
   const v: Vars = { n: nick, N: cap(nick) };
@@ -363,8 +374,10 @@ export function messageFor(ev: ReminderEvent, nick: string, log: DayLog, s: Sett
       if (log.water_ml >= s.waterGoalMl * 0.6 && Math.random() < 0.5) return fill(pick(WATER_LEFT), v);
       return fill(pick(WATER), v);
     }
-    case "meal":
-      return fill(pick(MEAL), v);
+    case "meal": {
+      const meal = ev.meal ?? "Snack";
+      return fill(pick(MEAL), { ...v, meal: meal.toLowerCase(), Meal: meal, E: MEAL_EMOJI[meal] ?? "🍽️" });
+    }
     case "prayer":
       return fill(pick(ev.prayer === "Fajr" ? FAJR : PRAYER), { ...v, P: ev.prayer ?? "" });
     case "nudge":
@@ -375,12 +388,15 @@ export function messageFor(ev: ReminderEvent, nick: string, log: DayLog, s: Sett
       return fill(pick(ev.kind === "med" ? MED : MEDNUDGE), { ...v, m: name.toLowerCase(), M: cap(name) });
     }
     case "night": {
-      const parts = [`💧 ${fmtMl(log.water_ml)}/${fmtMl(s.waterGoalMl)}`, `🍽️ ${log.meals.length} meal${log.meals.length === 1 ? "" : "s"}`];
+      const mains = s.meals.map((_, i) => mealName(i)).filter((m) => m !== "Snack");
+      const ate = mains.filter((m) => log.meals.some((x) => x.type === m)).length || Math.min(mains.length, log.meals.filter((x) => x.type !== "Snack").length);
+      const parts = [`💧 ${fmtMl(log.water_ml)}/${fmtMl(s.waterGoalMl)}`, `🍽️ ${ate}/${mains.length || 3} meals`];
       const paused = isPrayerPaused(s, ev.day);
       const prayed = Object.keys(log.prayers).length;
-      if (s.prayersOn && !paused) parts.push(`🤲 ${prayed}/5 prayers`);
-      const great = log.water_ml >= s.waterGoalMl && log.meals.length >= 2 && (paused || !s.prayersOn || prayed >= 5);
-      return [great ? `🌟 You did amazing today, ${nick}!` : `🌙 Good night, ${nick}`, `${parts.join(" · ")}. Sleep well 💕`];
+      if (s.prayersOn && !paused) parts.push(`🤲 ${prayed}/5`);
+      const great = log.water_ml >= s.waterGoalMl && ate >= (mains.length || 3) && (paused || !s.prayersOn || prayed >= 5);
+      const title = great ? `🌟 You did amazing today, ${nick}!` : pick([`🌙 Bedtime, ${nick}`, "😴 Phone down, little bee", `🌙 Time to sleep, ${nick}`]);
+      return [title, `Put the phone down and rest 💕 Today: ${parts.join(" · ")}`];
     }
   }
 }
@@ -393,7 +409,8 @@ export function shouldSkip(ev: ReminderEvent, log: DayLog & { water_last?: strin
       if (log.water_last && now - Date.parse(log.water_last) < 40 * 60_000) return true;
       return false;
     case "meal":
-      return log.meals.some((m) => now - Date.parse(m) < 2 * 3600_000);
+      if (ev.meal && ev.meal !== "Snack") return log.meals.some((m) => m.type === ev.meal);
+      return log.meals.some((m) => now - Date.parse(m.at) < 2 * 3600_000);
     case "prayer":
     case "nudge":
       return !!(ev.prayer && log.prayers[ev.prayer]);
@@ -409,7 +426,7 @@ export function shouldSkip(ev: ReminderEvent, log: DayLog & { water_last?: strin
 
 export function urlFor(ev: ReminderEvent): string {
   if (ev.kind === "water") return "./?do=water";
-  if (ev.kind === "meal") return "./?do=meal";
+  if (ev.kind === "meal") return `./?do=meal&m=${ev.meal ?? "Snack"}`;
   if (ev.kind === "prayer" || ev.kind === "nudge") return `./?do=prayer&p=${ev.prayer}`;
   if (ev.kind === "med" || ev.kind === "mednudge") return `./?do=med&i=${ev.med}`;
   return "./";

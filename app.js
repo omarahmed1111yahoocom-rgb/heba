@@ -11,6 +11,18 @@ const NICKS = [
 const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const PRAYER_EMOJI = { Fajr: "🌅", Dhuhr: "☀️", Asr: "🌤️", Maghrib: "🌇", Isha: "🌙" };
 const SIP_ML = 100;
+const MEAL_EMOJI = { Breakfast: "🥐", Lunch: "🍝", Dinner: "🍲", Snack: "🍪", Meal: "🍽️" };
+const mealName = (i) => ["Breakfast", "Lunch", "Dinner"][i] || "Snack";
+const FOODS = ["Eggs 🍳", "Foul & falafel 🧆", "Sandwich 🥪", "Rice & chicken 🍗", "Pasta 🍝", "Koshari 🍛", "Molokhia 🥬", "Salad 🥗", "Soup 🍲", "Pizza 🍕", "Fruit 🍓", "Yogurt 🥛"];
+const SNACKS = ["Fruit 🍓", "Chocolate 🍫", "Biscuits 🍪", "Nuts 🥜", "Yogurt 🥛", "Chips 🥔", "Ice cream 🍦", "Cake 🍰"];
+const MOODS = [["great", "🥰", "Great"], ["good", "🙂", "Good"], ["meh", "😐", "Meh"], ["sad", "😢", "Sad"], ["tired", "😫", "Tired"]];
+const MOOD_REPLIES = {
+  great: ["Yaaay! Your happiness makes my whole day 🥰", "That's my girl! Keep shining ✨", "Love seeing you happy, {n} 💕 Save some for me"],
+  good: ["Love that for you 🌸 Keep going, {n}", "Good days are the best days 💕 Proud of you", "Happy you're doing good, little bee 🐝"],
+  meh: ["Meh days happen, {n}. Drink some water and be gentle with yourself 💧", "It's okay to feel meh. Tell me about it later? 💌", "Small win for today: some water and a yummy snack 🍓"],
+  sad: ["I'm sorry you're sad, {n} 🥺 Call me, I'm always here for you 💕", "It's okay to cry. Then a hug, some water, and rest 🤗", "You're not alone. I love you so much, even from far away 💌", "Sending you the biggest hug in the world right now 🤗💕"],
+  tired: ["Rest is allowed, {n}. You don't have to do everything today 😴", "Take a deep breath. One thing at a time 🌸", "You've been working so hard. Be soft with yourself tonight 🧸", "Tired bees need honey and naps 🐝🍯"],
+};
 const METHOD_LABELS = {
   Egyptian: "Egypt (Egyptian Authority)",
   Dubai: "UAE (Dubai)",
@@ -182,6 +194,7 @@ let S = store.get("heba.state", null); // last state from the server
 if (S && (!S.log || typeof S.log.water_ml !== "number")) S = null; // ignore state saved by the older version
 let nick = pick(NICKS);
 let note = ""; // set once the notes are ready
+let omarNoteShown = null; // id of Omar's note shown this session
 let tab = "today";
 let pending = 0;
 
@@ -325,8 +338,17 @@ async function log(what, extra = {}) {
   const hadBefore = L.water_ml;
   if (what === "water") { L.water_ml += extra.ml; L.drinks.push({ at: new Date().toISOString(), ml: extra.ml }); play("water"); }
   if (what === "unwater") { const d = L.drinks.pop(); if (d) L.water_ml = Math.max(0, L.water_ml - d.ml); play("pop"); }
-  if (what === "meal") { L.meals.push(new Date().toISOString()); play("meal"); }
-  if (what === "unmeal") { L.meals.pop(); play("pop"); }
+  if (what === "meal") {
+    if (extra.type !== "Snack") L.meals = L.meals.filter((m) => m.type !== extra.type);
+    L.meals.push({ at: new Date().toISOString(), type: extra.type, ...(extra.text ? { what: extra.text } : {}) });
+    play("meal");
+  }
+  if (what === "unmeal") { L.meals.splice(extra.index, 1); play("pop"); }
+  if (what === "mood") {
+    L.mood = extra.mood ? { mood: extra.mood, at: new Date().toISOString() } : null;
+    if (extra.mood) store.set("heba.moodReply", { day: S.today, mood: extra.mood, text: pick(MOOD_REPLIES[extra.mood]).replace(/\{n\}/g, nick) });
+    play("pop");
+  }
   if (what === "prayer") {
     if (extra.done === false) { delete L.prayers[extra.prayer]; play("pop"); }
     else { L.prayers[extra.prayer] = new Date().toISOString(); play("prayer"); }
@@ -358,7 +380,17 @@ function celebrate(what, extra, hadBefore, goal) {
       toast(pick([`Good job, ${nick}! 💧`, "Sip sip hooray 🎉", `${fmtMl(goal - L.water_ml)} to go 💪`, `Yaaay ${nick} 💙`, "Hydrated queen 👑💧"]), 1800);
     } else toast(pick(["Extra hydrated 🐳", `Wow ${nick} 💧✨`]), 1600);
   }
-  if (what === "meal") toast(pick([`Yummy! Good girl, ${nick} 😋`, "Bon appétit 🍓", `Eating well, ${nick} 🥰`, "Tummy happy, me happy 💕"]), 2000);
+  if (what === "meal") {
+    const mains = S.settings.meals.map((_, i) => mealName(i)).filter((m) => m !== "Snack");
+    if (extra.type !== "Snack" && mains.length && mains.every((m) => L.meals.some((x) => x.type === m))) {
+      hearts(["🍓", "🥐", "🍝", "💖", "🎉"], 18);
+      toast(`All your meals today, ${nick}! So proud 🥹🎉`, 3200);
+    } else toast(pick([`Yummy! Good girl, ${nick} 😋`, "Bon appétit 🍓", `Eating well, ${nick} 🥰`, "Tummy happy, me happy 💕"]), 2000);
+  }
+  if (what === "mood" && extra.mood) {
+    if (extra.mood === "sad" || extra.mood === "tired") hearts(["🤗", "💕", "🌸", "🧸"], 12);
+    else hearts(["🥰", "✨", "💖"], 10);
+  }
   if (what === "prayer" && extra.done !== false) {
     const done = PRAYERS.filter((p) => L.prayers[p]).length;
     if (done === 5) { hearts(["🤍", "🤲", "✨", "🌙", "💖"], 20); toast(`All 5 prayers done, mashallah ${nick} 🤍`, 3500); }
@@ -481,6 +513,66 @@ function waterCard() {
   </section>`;
 }
 
+function mealsCard() {
+  const set = S.settings, L = S.log;
+  const mains = set.meals.map((t, i) => ({ type: mealName(i), time: t })).filter((m) => m.type !== "Snack");
+  const rows = mains.map((m) => {
+    const e = L.meals.find((x) => x.type === m.type);
+    return `<button class="meal ${e ? "done" : ""}" data-act="mealRow" data-type="${m.type}">
+      <span class="p-emoji">${MEAL_EMOJI[m.type]}</span>
+      <span class="meal-main"><span class="p-name">${m.type}</span><span class="meal-what">${e ? (e.what ? esc(e.what) : "Done 😋") : `around ${hhmmFmt(m.time)}`}</span></span>
+      <span class="p-time">${e ? timeFmt(e.at) : ""}</span><span class="p-check">✓</span></button>`;
+  }).join("");
+  const others = L.meals.map((x, i) => ({ ...x, i })).filter((x) => !mains.some((m) => m.type === x.type));
+  const chips = others.map((x) => `<button class="chip" data-act="mealEdit" data-i="${x.i}">${MEAL_EMOJI[x.type] || "🍪"} ${x.what ? esc(x.what) : x.type === "Meal" ? "Meal" : "Snack"} · ${timeFmt(x.at)}</button>`).join("");
+  const left = mains.filter((m) => !L.meals.some((x) => x.type === m.type)).map((m) => m.type);
+  return `
+  <section class="card">
+    <div class="card-head"><h2>🍽️ Meals</h2>${left.length ? `<span class="pill">${left.length} left</span>` : `<span class="pill done">All done 🎉</span>`}</div>
+    ${rows}
+    ${left.length && left.length < mains.length ? `<div class="muted tiny meals-left">Still to eat today: ${left.join(", ")} 🥺</div>` : ""}
+    ${chips ? `<div class="snack-title">Snacks</div><div class="chips">${chips}</div>` : ""}
+    <button class="set-btn snack-btn" data-act="snack">+ I had a snack 🍪</button>
+  </section>`;
+}
+
+function moodCard() {
+  const m = S.log.mood;
+  if (!m) {
+    return `<section class="card mood-card"><div class="card-head"><h2>How are you feeling, ${esc(nick)}?</h2></div>
+      <div class="moods">${MOODS.map(([k, e, l]) => `<button class="mood-btn" data-act="mood" data-mood="${k}"><span>${e}</span>${l}</button>`).join("")}</div></section>`;
+  }
+  const [, e, l] = MOODS.find((x) => x[0] === m.mood) || MOODS[1];
+  const saved = store.get("heba.moodReply", null);
+  const reply = saved && saved.day === S.today && saved.mood === m.mood ? saved.text : pick(MOOD_REPLIES[m.mood] || MOOD_REPLIES.good).replace(/\{n\}/g, nick);
+  if (!saved || saved.day !== S.today || saved.mood !== m.mood) store.set("heba.moodReply", { day: S.today, mood: m.mood, text: reply });
+  return `<section class="card mood-card done">
+    <div class="mood-done"><span class="mood-big">${e}</span>
+      <div class="mood-text"><b>Feeling ${l.toLowerCase()} today</b><p>${esc(reply)}</p><div class="note-sign">— Omar 💌</div></div></div>
+    <button class="soft-link" data-act="moodChange">Change how I feel</button></section>`;
+}
+
+function noteCard() {
+  const ln = S && S.latestNote;
+  if (ln && (!ln.read || omarNoteShown === ln.id)) {
+    if (!ln.read && omarNoteShown !== ln.id) {
+      omarNoteShown = ln.id;
+      setTimeout(() => api({ action: "noteRead", id: ln.id }).catch(() => {}), 2500);
+      setTimeout(() => hearts(["💌", "💕", "💖"], 10), 400);
+    }
+    return `<section class="note-card omar" data-act="note" aria-label="A note from Omar">
+      <div class="note-top">💌 New note from Omar <span class="new-badge">NEW</span></div>
+      <p class="note-msg" id="noteMsg">${esc(ln.text)}</p>
+      <div class="note-sign">— Omar 💌 · ${timeFmt(ln.at)}</div>
+    </section>`;
+  }
+  return `<section class="note-card" data-act="note" aria-label="A little note for you">
+    <div class="note-top">💌 A little note for you</div>
+    <p class="note-msg" id="noteMsg">${esc(note)}</p>
+    <div class="note-sign">— Omar 💌</div>
+  </section>`;
+}
+
 function medsCard() {
   const set = S.settings;
   if (!set.medsOn || !set.meds.length) return "";
@@ -526,12 +618,6 @@ function prayerCard() {
 }
 
 function viewToday() {
-  const L = S.log;
-  const meals = L.meals.length
-    ? `${"🍽️".repeat(Math.min(L.meals.length, 6))}${L.meals.length > 6 ? ` <small>+${L.meals.length - 6}</small>` : ""}`
-    : `<span class="none">Nothing yet today 🥺</span>`;
-  const chips = L.meals.map((m) => `<span class="chip">${timeFmt(m)}</span>`).join("");
-
   let banner = "";
   if (!S.subscribed || (pushSupported && Notification.permission !== "granted")) {
     if (isIOS && !isStandalone) {
@@ -547,22 +633,11 @@ function viewToday() {
     <h1><button class="nick" data-act="nick">${esc(cap(nick))}</button> 💕</h1>
     <div class="date">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
   </header>
-  <section class="note-card" data-act="note" aria-label="A little note for you">
-    <div class="note-top">💌 A little note for you</div>
-    <p class="note-msg" id="noteMsg">${esc(note)}</p>
-    <div class="note-sign">— Omar 💌</div>
-  </section>
+  ${noteCard()}
   ${banner}
+  ${moodCard()}
   ${waterCard()}
-  <section class="card">
-    <div class="card-head"><h2>🍽️ Meals</h2><span class="pill">${L.meals.length} today</span></div>
-    <div class="plates">${meals}</div>
-    ${chips ? `<div class="chips">${chips}</div>` : ""}
-    <div class="row-btns">
-      <button class="big-btn peach" data-act="meal">I ate! 🍓</button>
-      <button class="undo" data-act="unmeal" aria-label="Undo last meal">−</button>
-    </div>
-  </section>
+  ${mealsCard()}
   ${medsCard()}
   ${prayerCard()}
   <p class="love">made with 💗 just for Heba 🐝</p>`;
@@ -577,7 +652,7 @@ function viewHistory() {
     const dt = new Date(Date.UTC(y, m - 1, d - i));
     const key = dt.toISOString().slice(0, 10);
     const h = key === S.today
-      ? { water_ml: S.log.water_ml, meals: S.log.meals.length, prayers: PRAYERS.filter((p) => S.log.prayers[p]).length }
+      ? { water_ml: S.log.water_ml, meals: S.log.meals.length, prayers: PRAYERS.filter((p) => S.log.prayers[p]).length, mood: S.log.mood && S.log.mood.mood }
       : byDay[key] || { water_ml: 0, meals: 0, prayers: 0 };
     const name = i === 0 ? "Today" : i === 1 ? "Yesterday" : dt.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
     days.push({ key, name, ...h, water_ml: h.water_ml || 0 });
@@ -588,7 +663,7 @@ function viewHistory() {
   const weekMl = days.reduce((a, dd) => a + dd.water_ml, 0);
   const rows = days.map((dd) => `
     <div class="day-row">
-      <div class="day-name">${dd.name}</div>
+      <div class="day-name">${dd.name} ${dd.mood ? (MOODS.find((x) => x[0] === dd.mood) || [])[1] || "" : ""}</div>
       <div class="day-stats"><span>💧 ${fmtMl(dd.water_ml)}</span><span>🍽️ ${dd.meals}</span><span>🤲 ${dd.prayers ? `${dd.prayers}/5` : "–"}</span></div>
       <div class="bar"><i style="width:${Math.min(100, (dd.water_ml / goal) * 100).toFixed(0)}%"></i></div>
     </div>`).join("");
@@ -653,7 +728,7 @@ function viewSettings() {
 
   <section class="card">
     <div class="card-head"><h2>🍽️ Meals</h2></div>
-    ${sw("mealsOn", "Meal reminders", "skipped if you already ate in the last 2 hours")}
+    ${sw("mealsOn", "Meal reminders", "skipped if you already logged that meal")}
     ${s.meals.map((t, i) => timeRow("meals", mealNames[i] || "Meal", t, i)).join("")}
   </section>
 
@@ -676,7 +751,11 @@ function viewSettings() {
   </section>
 
   <section class="card">
-    ${sw("nightOn", "Good night summary 🌙", "a little recap of your day at bedtime")}
+    ${sw("nightOn", "Bedtime reminder 🌙", "at your sleep time: put the phone down + a little recap of your day")}
+  </section>
+
+  <section class="card omar-sees">
+    💌 <b>Omar can see your day</b> (water, meals, vitamins, mood and prayers) so he can cheer you on. He never sees your break days.
   </section>
 
   <p class="footer-note">Made with 💗 just for Heba<br>Reminders keep working even when the app is closed.</p>`;
@@ -795,8 +874,11 @@ document.addEventListener("click", (e) => {
   if (!S) return;
   if (act === "water") log("water", { ml: Number(t.dataset.ml) });
   else if (act === "unwater") { if (S.log.drinks.length) log("unwater"); }
-  else if (act === "meal") log("meal");
-  else if (act === "unmeal") { if (S.log.meals.length) log("unmeal"); }
+  else if (act === "mealRow") openMealSheet(t.dataset.type);
+  else if (act === "snack") openMealSheet("Snack");
+  else if (act === "mealEdit") openMealSheet(null, Number(t.dataset.i));
+  else if (act === "mood") log("mood", { mood: t.dataset.mood });
+  else if (act === "moodChange") log("mood", { mood: "" });
   else if (act === "prayer") {
     const p = t.dataset.p;
     const done = !S.log.prayers[p];
@@ -806,10 +888,12 @@ document.addEventListener("click", (e) => {
     const name = t.dataset.name;
     log("med", { name, done: !S.log.meds[name] });
   } else if (act === "note") {
+    omarNoteShown = -1;
     note = nextNote();
     play("pop");
+    render();
     const m = $("#noteMsg");
-    if (m) { m.textContent = note; m.classList.remove("swap"); void m.offsetWidth; m.classList.add("swap"); }
+    if (m) { m.classList.remove("swap"); void m.offsetWidth; m.classList.add("swap"); }
   } else if (act === "nick") {
     nick = pick(NICKS.filter((n) => n !== nick));
     play("pop");
@@ -876,6 +960,36 @@ function openSheet({ emoji, title, text, buttons }) {
 }
 $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") e.currentTarget.hidden = true; });
 
+function openMealSheet(type, index) {
+  const L = S.log;
+  let entryIndex = index;
+  if (type && type !== "Snack") entryIndex = L.meals.findIndex((x) => x.type === type);
+  const entry = entryIndex >= 0 && entryIndex !== undefined ? L.meals[entryIndex] : null;
+  const t = type || (entry && entry.type) || "Snack";
+  const label = t === "Meal" ? "meal" : t.toLowerCase();
+  const foods = t === "Snack" ? SNACKS : FOODS;
+  const input = `<input class="sheet-input" id="mealText" maxlength="80" placeholder="${t === "Snack" ? "e.g. a banana 🍌" : "e.g. koshari 😋"}" value="${entry && entry.what ? esc(entry.what) : ""}">
+    <div class="food-chips">${foods.map((f) => `<button class="chip food" data-food="${esc(f)}">${esc(f)}</button>`).join("")}</div>`;
+  const save = () => {
+    const text = ($("#mealText").value || "").trim();
+    if (entry && t !== "Snack" && t !== "Meal") log("meal", { type: t, text });
+    else if (entry) { log("unmeal", { index: entryIndex }).then(() => log("meal", { type: t === "Meal" ? "Snack" : t, text })); }
+    else log("meal", { type: t, text });
+  };
+  const buttons = [
+    { html: input, onClick: (e) => { const c = e.target.closest("[data-food]"); if (c) { const i = $("#mealText"); i.value = i.value ? `${i.value}, ${c.dataset.food}` : c.dataset.food; } return false; } },
+    { label: entry ? "Save ✏️" : `I ate ${t === "Snack" ? "a snack" : label}! 😋`, onClick: save },
+  ];
+  if (entry) buttons.push({ label: "Remove it ↩︎", cls: "link-btn", onClick: () => log("unmeal", { index: entryIndex }) });
+  else buttons.push({ label: "Not yet 🙈", cls: "link-btn", onClick: t === "Snack" ? undefined : notYet });
+  openSheet({
+    emoji: MEAL_EMOJI[t] || "🍽️",
+    title: entry ? `Your ${label}${entry.what ? "" : " 😋"}` : t === "Snack" ? `What did you snack on, ${nick}? 🍪` : `What did you have for ${label}, ${nick}?`,
+    text: entry ? `Logged at ${timeFmt(entry.at)}. You can change what you ate.` : "Type it or tap below (you can also leave it empty)",
+    buttons,
+  });
+}
+
 const notYet = () => toast(pick(["Okay, but don't forget 😤💕", "I'll remind you again 👀", "Pleaaase do it soon 🥺"]), 2400);
 
 // "did you…?" sheet, opened from a notification
@@ -892,8 +1006,11 @@ function askFromNotification(kind, params) {
       ],
     });
   } else if (kind === "meal") {
-    openSheet({ emoji: "🍓", title: `Did you eat, ${nick}?`, buttons: [
-      { label: "Yes, I ate! 😋", onClick: () => log("meal") }, { label: "Not yet 🙈", cls: "link-btn", onClick: notYet }] });
+    const m = params.get("m") || "Snack";
+    if (m !== "Snack" && S.log.meals.some((x) => x.type === m)) return;
+    openMealSheet(["Breakfast", "Lunch", "Dinner"].includes(m) ? m : "Snack");
+  } else if (kind === "note") {
+    tab = "today"; render(); window.scrollTo({ top: 0 });
   } else if (kind === "prayer") {
     const prayer = params.get("p");
     if (!PRAYERS.includes(prayer) || S.log.prayers[prayer] || S.prayersPaused) return;

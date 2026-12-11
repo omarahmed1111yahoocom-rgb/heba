@@ -1,5 +1,5 @@
 /* Bumble Bee 🐝 service worker: offline shell + reminders */
-const CACHE = "heba-v3";
+const CACHE = "heba-v4";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",

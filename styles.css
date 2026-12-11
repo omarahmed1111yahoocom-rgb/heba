@@ -240,3 +240,43 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes noteIn { from { transform: translateY(10px) scale(.97); opacity: 0; } }
 @keyframes noteSwap { from { opacity: 0; transform: translateY(6px); } }
 @keyframes buzz { 0%,100% { transform: translate(0,0) rotate(-6deg); } 25% { transform: translate(-6px,-4px) rotate(4deg); } 50% { transform: translate(-2px,2px) rotate(-3deg); } 75% { transform: translate(-8px,-2px) rotate(6deg); } }
+
+/* ---------- v4: named meals, mood, Omar's notes ---------- */
+.meal { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 18px; background: #fff8f1; margin-top: 8px; transition: background .25s, transform .12s; }
+.card-head + .meal { margin-top: 0; }
+.meal:active { transform: scale(.98); }
+.meal .p-emoji { font-size: 24px; width: 32px; text-align: center; }
+.meal-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.meal-main .p-name { font-weight: 700; font-size: 17px; }
+.meal-what { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meal.done .meal-what { color: #c4613a; font-weight: 600; }
+.meal .p-time { color: var(--muted); font-size: 13px; }
+.meal .p-check { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid #f6d3b8; display: grid; place-items: center; font-size: 15px; color: transparent; flex: none; transition: all .25s; }
+.meal.done { background: #ffeede; }
+.meal.done .p-check { background: var(--peach); border-color: var(--peach); color: #fff; animation: pop .35s; }
+.meals-left { margin: 10px 2px 0; }
+.snack-title { font-size: 13px; font-weight: 800; color: var(--muted); margin: 12px 2px 6px; text-transform: uppercase; letter-spacing: .3px; }
+.snack-btn { background: var(--peach-soft); color: #c4613a; }
+button.chip { border: 0; }
+
+.mood-card .card-head h2 { font-size: 18px; }
+.moods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.mood-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 2px; border-radius: 16px; background: #faf6ff; font-size: 12px; font-weight: 700; color: var(--muted); transition: transform .12s; }
+.mood-btn span { font-size: 28px; line-height: 1.1; }
+.mood-btn:active { transform: scale(.9); }
+.mood-done { display: flex; gap: 12px; align-items: flex-start; }
+.mood-big { font-size: 44px; line-height: 1; }
+.mood-text { flex: 1; }
+.mood-text b { font-size: 16px; }
+.mood-text p { margin: 4px 0 4px; font-size: 16px; line-height: 1.4; }
+.mood-card.done .soft-link { margin-top: 4px; }
+
+.sheet-input { width: 100%; font: inherit; font-size: 17px; color: var(--ink); background: #f6f2fd; border: 0; border-radius: 16px; padding: 14px; margin-bottom: 10px; outline: none; }
+.sheet-input:focus { box-shadow: 0 0 0 2px #e4d8ff; }
+.food-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 6px; }
+.chip.food { background: #f6f2fd; color: #6a4fd6; font-size: 14px; padding: 7px 11px; }
+
+.note-card.omar { border-color: #ff8fb4; background-image: linear-gradient(135deg, #ffe9f2 0%, #fff 60%, #fff3f8 100%); }
+.new-badge { display: inline-block; background: var(--pink); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 1px; animation: pop .5s; }
+.omar-sees { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.omar-sees b { color: var(--ink); }

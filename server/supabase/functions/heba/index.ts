@@ -2,8 +2,8 @@
 import postgres from "npm:postgres@3.4.5";
 import {
   addDays, appDay, cleanSettings, DayLog, DEFAULT_SETTINGS, defaultsForTz, eventsForDay, expectedWaterMl, isPrayerPaused,
-  messageFor, METHOD_NAMES, pickNick, PRAYERS, PRIORITY, prayerTimes, ReminderEvent, Settings, settingsOf, shouldSkip, urlFor,
-  validTz,
+  MEAL_TYPES, MealEntry, messageFor, METHOD_NAMES, MOODS, normalizeMeals, pickNick, PRAYERS, PRIORITY, prayerTimes, ReminderEvent,
+  Settings, settingsOf, shouldSkip, urlFor, validTz,
 } from "./logic.ts";
 import { PushSubscriptionJSON, sendPush, Vapid } from "./webpush.ts";
 
@@ -35,7 +35,7 @@ type Device = {
   id: string; subscription: PushSubscriptionJSON | null; tz: string; lat: number; lon: number; place: string;
   method: string; settings: Partial<Settings>; last_tick: Date | null; last_nick: string | null;
 };
-type LogRow = DayLog & { water_last: string | null; drinks: { at: string; ml: number }[] };
+type LogRow = DayLog & { water_last: string | null; drinks: { at: string; ml: number }[]; mood: { mood: string; at: string } | null };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -46,14 +46,14 @@ async function getDevice(id: unknown): Promise<Device | null> {
 }
 
 async function getLog(deviceId: string, day: string): Promise<LogRow> {
-  const rows = await sql`select water_ml, water_last, drinks, meals, prayers, meds from public.day_logs where device_id = ${deviceId} and day = ${day}`;
+  const rows = await sql`select water_ml, water_last, drinks, meals, prayers, meds, mood from public.day_logs where device_id = ${deviceId} and day = ${day}`;
   const r = rows[0];
   return r
     ? {
       water_ml: r.water_ml, water_last: r.water_last ? new Date(r.water_last).toISOString() : null, drinks: r.drinks ?? [],
-      meals: r.meals ?? [], prayers: r.prayers ?? {}, meds: r.meds ?? {},
+      meals: normalizeMeals(r.meals), prayers: r.prayers ?? {}, meds: r.meds ?? {}, mood: r.mood ?? null,
     }
-    : { water_ml: 0, water_last: null, drinks: [], meals: [], prayers: {}, meds: {} };
+    : { water_ml: 0, water_last: null, drinks: [], meals: [], prayers: {}, meds: {}, mood: null };
 }
 
 async function state(dev: Device) {
@@ -64,8 +64,10 @@ async function state(dev: Device) {
   const pt = prayerTimes(today, dev.lat, dev.lon, dev.method);
   const tomorrowFajr = prayerTimes(addDays(today, 1), dev.lat, dev.lon, dev.method).Fajr;
   const hist = await sql`
-    select day::text as day, water_ml, jsonb_array_length(meals) as meals, (select count(*) from jsonb_object_keys(prayers))::int as prayers
+    select day::text as day, water_ml, jsonb_array_length(meals) as meals, (select count(*) from jsonb_object_keys(prayers))::int as prayers,
+      mood->>'mood' as mood
     from public.day_logs where device_id = ${dev.id} and day > ${addDays(today, -14)}::date order by day desc`;
+  const [note] = await sql`select id, text, at, read_at from public.love_notes where device_id = ${dev.id} order by at desc limit 1`;
   return {
     today,
     tz: dev.tz,
@@ -76,7 +78,9 @@ async function state(dev: Device) {
     methods: METHOD_NAMES,
     settings,
     subscribed: !!dev.subscription,
-    log: { water_ml: log.water_ml, drinks: log.drinks, meals: log.meals, prayers: log.prayers, meds: log.meds },
+    log: { water_ml: log.water_ml, drinks: log.drinks, meals: log.meals, prayers: log.prayers, meds: log.meds, mood: log.mood },
+    latestNote: note ? { id: Number(note.id), text: note.text, at: new Date(note.at).toISOString(), read: !!note.read_at } : null,
+    omarCanSee: true,
     waterExpected: expectedWaterMl(today, settings, dev.tz, now),
     prayersPaused: isPrayerPaused(settings, today),
     prayerTimes: Object.fromEntries(PRAYERS.map((p) => [p, new Date(pt[p]).toISOString()])),
@@ -85,8 +89,63 @@ async function state(dev: Device) {
   };
 }
 
+// ---------- Omar's private page ----------
+async function partnerDevice(): Promise<{ dev: Device | null; devices: Record<string, unknown>[] }> {
+  const devices = await sql`select d.id, d.created_at, d.last_seen, d.subscription is not null as subscribed, d.tz,
+      (select count(*) from public.day_logs l where l.device_id = d.id)::int as days_used
+    from public.devices d order by d.last_seen desc nulls last`;
+  const chosen = (await config()).partner_device;
+  let id = devices.find((d) => d.id === chosen)?.id;
+  if (!id) id = (devices.find((d) => d.subscribed) ?? devices[0])?.id;
+  return { dev: id ? await getDevice(id) : null, devices: devices.map((d) => ({ ...d, selected: d.id === id })) };
+}
+
+async function partnerView() {
+  const { dev, devices } = await partnerDevice();
+  if (!dev) return json({ devices: [], heba: null, notes: [] });
+  const st = await state(dev);
+  const s = settingsOf(dev.settings);
+  // her break days stay private: when prayer reminders are paused, prayers are simply not shown
+  const view: Record<string, unknown> = { ...st, latestNote: undefined };
+  if (st.prayersPaused || !s.prayersOn) {
+    delete view.prayerTimes;
+    view.log = { ...st.log, prayers: undefined };
+    view.history = (st.history as Record<string, unknown>[]).map((h) => ({ ...h, prayers: null }));
+    view.prayersHidden = true;
+  }
+  delete view.prayersPaused;
+  delete (view.settings as Record<string, unknown>).prayerPauseUntil;
+  view.lastSeen = (devices.find((d) => d.selected) as Record<string, unknown>)?.last_seen ?? null;
+  const notes = await sql`select id, text, at, read_at, push_status from public.love_notes where device_id = ${dev.id} order by at desc limit 15`;
+  return json({ devices, heba: view, notes });
+}
+
+async function handlePartner(body: Record<string, unknown>) {
+  const key = (await config()).partner_key;
+  if (!key || body.key !== key) return json({ error: "wrong link" }, 403);
+  if (body.action === "partnerSelect" && typeof body.id === "string" && UUID.test(body.id)) {
+    await sql`insert into public.config (key, value) values ('partner_device', ${body.id}) on conflict (key) do update set value = excluded.value`;
+    configCache = null;
+    return partnerView();
+  }
+  if (body.action === "partnerNote") {
+    const text = typeof body.text === "string" ? body.text.replace(/[<>]/g, "").trim().slice(0, 300) : "";
+    if (!text) return json({ error: "empty note" }, 400);
+    const { dev } = await partnerDevice();
+    if (!dev) return json({ error: "Heba hasn't opened the app yet" }, 404);
+    const [row] = await sql`insert into public.love_notes (device_id, text) values (${dev.id}, ${text}) returning id`;
+    if (dev.subscription) {
+      const r = await deliver(dev, "note", "💌 A note from Omar", text, "./?do=note");
+      await sql`update public.love_notes set push_status = ${r.status} where id = ${row.id}`;
+    }
+    return partnerView();
+  }
+  return partnerView();
+}
+
 async function handleApi(body: Record<string, unknown>) {
   const action = body.action;
+  if (typeof action === "string" && action.startsWith("partner")) return handlePartner(body);
 
   if (typeof body.device !== "string" || !UUID.test(body.device)) return json({ error: "bad device" }, 400);
   const tz = validTz(body.tz) ? body.tz : "Africa/Cairo";
@@ -144,11 +203,22 @@ async function handleApi(body: Record<string, unknown>) {
         await sql`update public.day_logs set meds = meds || ${sql.json({ [body.name]: new Date().toISOString() })}
           where device_id = ${dev.id} and day = ${day}`;
       }
-    } else if (what === "meal") {
-      await sql`update public.day_logs set meals = meals || ${sql.json([new Date().toISOString()])} where device_id = ${dev.id} and day = ${day}`;
-    } else if (what === "unmeal") {
-      await sql`update public.day_logs set meals = case when jsonb_array_length(meals) > 0 then meals - (jsonb_array_length(meals) - 1) else meals end
-        where device_id = ${dev.id} and day = ${day}`;
+    } else if (what === "meal" || what === "unmeal") {
+      const meals: MealEntry[] = (await getLog(dev.id, day)).meals;
+      if (what === "meal") {
+        const type = (MEAL_TYPES as readonly string[]).includes(body.type as string) ? body.type as string : "Snack";
+        const text = typeof body.text === "string" ? body.text.replace(/[<>]/g, "").trim().slice(0, 80) : "";
+        const kept = type === "Snack" ? meals : meals.filter((m) => m.type !== type); // re-logging lunch replaces it
+        kept.push({ at: new Date().toISOString(), type, ...(text ? { what: text } : {}) });
+        await sql`update public.day_logs set meals = ${sql.json(kept)} where device_id = ${dev.id} and day = ${day}`;
+      } else {
+        const i = typeof body.index === "number" ? body.index : meals.length - 1;
+        if (i >= 0 && i < meals.length) meals.splice(i, 1);
+        await sql`update public.day_logs set meals = ${sql.json(meals)} where device_id = ${dev.id} and day = ${day}`;
+      }
+    } else if (what === "mood") {
+      const mood = (MOODS as readonly string[]).includes(body.mood as string) ? { mood: String(body.mood), at: new Date().toISOString() } : null;
+      await sql`update public.day_logs set mood = ${mood ? sql.json(mood) : null} where device_id = ${dev.id} and day = ${day}`;
     } else if (what === "prayer" && typeof body.prayer === "string" && (PRAYERS as readonly string[]).includes(body.prayer)) {
       if (body.done === false) {
         await sql`update public.day_logs set prayers = prayers - ${body.prayer} where device_id = ${dev.id} and day = ${day}`;
@@ -174,6 +244,13 @@ async function handleApi(body: Record<string, unknown>) {
     await sql`update public.devices set settings = ${sql.json(settings)}, lat = ${lat}, lon = ${lon}, place = ${place}, method = ${method}
       where id = ${dev.id}`;
     return json(await state({ ...dev, settings, lat, lon, place, method }));
+  }
+
+  if (action === "noteRead") {
+    if (typeof body.id === "number") {
+      await sql`update public.love_notes set read_at = now() where id = ${body.id} and device_id = ${dev.id} and read_at is null`;
+    }
+    return json(await state(dev));
   }
 
   if (action === "test") {

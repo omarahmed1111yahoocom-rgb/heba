@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Heba's day 🐝</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Heba's day">
+  <meta name="theme-color" content="#ffe4ee">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .o-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #f4f0fa; font-size: 16px; }
+    .o-row:last-child { border-bottom: 0; }
+    .o-row .e { font-size: 22px; width: 30px; text-align: center; }
+    .o-row .n { flex: 1; font-weight: 700; }
+    .o-row .n small { display: block; font-weight: 500; color: var(--muted); font-size: 14px; }
+    .o-row .r { color: var(--muted); font-size: 14px; text-align: right; }
+    .ok { color: var(--mint); font-weight: 800; }
+    .no { color: #c9bfdc; font-weight: 800; }
+    .bigbar { height: 14px; border-radius: 10px; background: #eef4fb; overflow: hidden; margin: 10px 0 4px; }
+    .bigbar i { display: block; height: 100%; background: linear-gradient(90deg, #8fd0ff, #4f97f2); border-radius: 10px; transition: width .6s; }
+    .prayer-dots { display: flex; gap: 6px; flex-wrap: wrap; }
+    .prayer-dots span { padding: 7px 10px; border-radius: 999px; background: #f6f2fd; font-weight: 700; font-size: 14px; color: var(--muted); }
+    .prayer-dots span.y { background: var(--lilac); color: #fff; }
+    textarea.note-in { width: 100%; min-height: 96px; font: inherit; font-size: 17px; color: var(--ink); background: #fff7fb; border: 2px dashed #ffc6da; border-radius: 18px; padding: 12px; resize: vertical; outline: none; }
+    .quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+    .quick button { background: var(--pink-soft); color: #d94a7b; font-weight: 700; font-size: 14px; padding: 7px 11px; border-radius: 999px; }
+    .sent { padding: 10px 0; border-bottom: 1px solid #f4f0fa; }
+    .sent:last-child { border-bottom: 0; }
+    .sent p { margin: 0 0 3px; font-size: 16px; }
+    .sent small { color: var(--muted); }
+    .dev { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 16px; background: #faf8ff; margin-top: 8px; font-size: 14px; color: var(--muted); }
+    .dev b { color: var(--ink); }
+    .dev.sel { box-shadow: inset 0 0 0 2px var(--pink); background: #fff3f8; }
+    #app { padding-bottom: 40px; }
+  </style>
+</head>
+<body>
+  <main id="app" class="screen"><div id="view"><header class="hello"><h1>Loading Heba's day… 🐝</h1></header></div></main>
+  <div id="toast" class="toast" hidden></div>
+  <div id="fx" aria-hidden="true"></div>
+  <script src="omar.js"></script>
+</body>
+</html>
