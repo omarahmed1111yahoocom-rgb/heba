@@ -2,6 +2,11 @@
 "use strict";
 
 const API = "https://jnxwejzqcecwemmdihuw.supabase.co/functions/v1/heba";
+// the challenge editor talks to the database directly; this key is public by design, the secret link is what lets you in
+const RPC = "https://jnxwejzqcecwemmdihuw.supabase.co/rest/v1/rpc/";
+const PUBLIC_KEY = "sb_publishable_eZ_hyRhj-uj6If7GyL0M2Q_pg_FTCwH";
+// shapes the server itself knows; any other shape is applied right after sending
+const SERVER_SHAPES = ["star", "heart", "drop", "badge", "crown", "bee"];
 const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const MEAL_EMOJI = { Breakfast: "🥐", Lunch: "🍝", Dinner: "🍲", Snack: "🍪", Meal: "🍽️" };
 const MOODS = { great: ["🥰", "great"], good: ["🙂", "good"], meh: ["😐", "meh"], sad: ["😢", "sad"], tired: ["😫", "tired"] };
@@ -22,6 +27,11 @@ const key = (() => {
 })();
 
 let D = null; // last data from the server
+let C = null; // her challenges (from the database)
+let cErr = false;
+let editing = null; // { kind, line1, line2 } while Omar rewrites a challenge sticker
+const openCats = new Set();
+const ACH = window.BBAchievements;
 let draft = "";
 const STK = window.BBStickers;
 const stk = { shape: "star", line1: "شطورة", line2: "يا هبة" };
@@ -52,6 +62,51 @@ async function api(body) {
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   D = data;
   return data;
+}
+
+async function rpc(fn, args) {
+  const res = await fetch(RPC + fn, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_key: key, ...args }) });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((data && data.message) || `HTTP ${res.status}`);
+  return data;
+}
+
+function challengesCard() {
+  if (!C) return `<section class="card"><div class="card-head"><h2>🏆 Her challenges</h2></div><p class="muted">${cErr ? "Couldn't load them 🥺 Pull down to refresh." : "Loading… 🐝"}</p></section>`;
+  const list = C.challenges || [];
+  const P = C.progress || {};
+  const got = list.filter((c) => c.earned).length;
+  const cats = ACH.CATS.map((cat) => {
+    const items = list.filter((c) => c.cat === cat.id);
+    if (!items.length) return "";
+    const n = items.filter((c) => c.earned).length;
+    const rows = items.map((c) => {
+      const a = ACH.byKind[c.kind] || { title: c.kind, desc: "", line1: c.line1, line2: c.line2 };
+      const v = typeof P[c.metric] === "number" ? P[c.metric] : 0;
+      const mine = c.line1 !== a.line1 || c.line2 !== a.line2;
+      const pct = Math.min(100, Math.round((v / c.target) * 100));
+      const status = c.earned ? `<span class="ch-got">✅ She unlocked it ${new Date(c.earned).toLocaleDateString([], { month: "short", day: "numeric" })}</span>`
+        : `<span class="ch-prog"><span class="ch-bar"><i style="width:${pct}%"></i></span>${Math.min(v, c.target)}/${c.target}</span>`;
+      const row = `<div class="ch-row ${c.earned ? "got" : ""}">
+        <div class="ch-stk">${STK.svg(c)}</div>
+        <div class="ch-info"><b>${esc(a.title)}${mine ? ` <span class="ch-mine">your words</span>` : ""}</b><small>${esc(a.desc)}</small>${status}</div>
+        <button class="ch-edit" data-edit="${esc(c.kind)}" aria-label="Edit the words">✏️</button></div>`;
+      if (!editing || editing.kind !== c.kind) return row;
+      return `${row}<div class="ch-editor">
+        <div id="chPreview">${STK.svg({ shape: c.shape, line1: editing.line1, line2: editing.line2 })}</div>
+        <input class="stk-in" id="ach1" maxlength="24" value="${esc(editing.line1)}" placeholder="الكلمة الكبيرة">
+        <input class="stk-in" id="ach2" maxlength="24" value="${esc(editing.line2)}" placeholder="يا هبة">
+        ${c.earned ? `<p class="muted tiny" style="text-align:center;margin:0 0 8px">She already has this one, so her sticker changes too 💕</p>` : `<p class="muted tiny" style="text-align:center;margin:0 0 8px">She'll see these words the moment she unlocks it 🔒</p>`}
+        <button class="big-btn" id="chSave">Save 💾</button>
+        <div class="ch-btns"><button id="chReset">↩️ Original words</button><button id="chCancel">Cancel</button></div></div>`;
+    }).join("");
+    return `<details class="ch-cat" data-cat="${cat.id}" ${openCats.has(cat.id) || (editing && items.some((c) => c.kind === editing.kind)) ? "open" : ""}>
+      <summary><span>${cat.label}</span><span class="pill">${n}/${items.length}</span></summary>${rows}</details>`;
+  }).join("");
+  return `<section class="card">
+    <div class="card-head"><h2>🏆 Her challenges</h2><span class="pill">${got}/${list.length} unlocked</span></div>
+    <p class="muted tiny" style="margin:0 0 6px">Each challenge hides a sticker. Tap ✏️ to write your own words on it. She only sees them when she unlocks it 🔒</p>
+    ${cats}</section>`;
 }
 
 function tf(iso, tz) {
@@ -155,6 +210,7 @@ function render() {
   </section>
 
   ${stickerCard}
+  ${challengesCard()}
   ${fromHebaCard}
 
   <section class="card">
@@ -186,8 +242,15 @@ function render() {
   <p class="footer-note">This page is just for you. Don't share the link 🔒<br>It refreshes by itself every minute.</p>`;
 }
 
+async function loadChallenges() {
+  try { C = await rpc("omar_challenges", {}); cErr = false; }
+  catch { cErr = !C; }
+  if (D && !editing) render();
+}
+
 async function load() {
-  try { await api({ action: "partner" }); render(); }
+  loadChallenges();
+  try { await api({ action: "partner" }); if (!editing) render(); }
   catch (e) {
     $("#view").innerHTML = `<header class="hello"><h1>${e.message === "wrong link" ? "This link isn't right 🔒" : "Couldn't load 🥺"}</h1>
       <div class="date">${e.message === "wrong link" ? "Use the exact link you were given." : "Check your internet and pull to refresh."}</div></header>`;
@@ -196,11 +259,20 @@ async function load() {
 
 document.addEventListener("input", (e) => {
   if (e.target.id === "noteIn") draft = e.target.value;
+  if ((e.target.id === "ach1" || e.target.id === "ach2") && editing) {
+    editing.line1 = $("#ach1").value; editing.line2 = $("#ach2").value;
+    const c = (C.challenges || []).find((x) => x.kind === editing.kind);
+    $("#chPreview").innerHTML = STK.svg({ shape: c.shape, line1: editing.line1, line2: editing.line2 });
+  }
   if (e.target.id === "stk1" || e.target.id === "stk2") {
     stk.line1 = $("#stk1").value; stk.line2 = $("#stk2").value;
     $("#stkPreview").innerHTML = STK.svg(stk);
   }
 });
+document.addEventListener("toggle", (e) => {
+  const d = e.target.closest && e.target.closest("details[data-cat]");
+  if (d) { if (d.open) openCats.add(d.dataset.cat); else openCats.delete(d.dataset.cat); }
+}, true);
 document.addEventListener("click", async (e) => {
   const q = e.target.closest("[data-q]");
   if (q) { const t = $("#noteIn"); t.value = t.value ? `${t.value} ${q.dataset.q}` : q.dataset.q; draft = t.value; return; }
@@ -211,8 +283,46 @@ document.addEventListener("click", async (e) => {
   if (e.target.id === "stkSend") {
     if (!stk.line1.trim()) { toast("Write a word on the sticker first 🌟"); return; }
     e.target.disabled = true; e.target.textContent = "Sending… 🌟";
-    try { await api({ action: "partnerSticker", ...stk }); render(); hearts(); toast("Sticker sent! It just popped up on her phone 🌟💌", 3500); }
+    try {
+      await api({ action: "partnerSticker", ...stk });
+      if (!SERVER_SHAPES.includes(stk.shape)) {
+        const sent = ((D.heba && D.heba.stickers) || []).find((x) => x.source === "omar");
+        if (sent) { await rpc("omar_sticker_shape", { p_id: sent.id, p_shape: stk.shape }).catch(() => {}); sent.shape = stk.shape; }
+      }
+      render(); hearts(); toast("Sticker sent! It just popped up on her phone 🌟💌", 3500);
+    }
     catch (err) { toast(err.message === "Heba hasn't opened the app yet" ? "Heba hasn't opened the app yet 🥺" : "Couldn't send it, try again 🥺"); e.target.disabled = false; e.target.textContent = "Send sticker 🌟"; }
+    return;
+  }
+  const ed = e.target.closest("[data-edit]");
+  if (ed) {
+    const c = (C.challenges || []).find((x) => x.kind === ed.dataset.edit);
+    editing = editing && editing.kind === c.kind ? null : { kind: c.kind, line1: c.line1, line2: c.line2 };
+    render();
+    if (editing) { const el = $("#ach1"); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); } }
+    return;
+  }
+  if (e.target.id === "chCancel") { editing = null; render(); return; }
+  if (e.target.id === "chReset" && editing) {
+    const a = ACH.byKind[editing.kind];
+    if (a) { editing.line1 = a.line1; editing.line2 = a.line2; $("#ach1").value = a.line1; $("#ach2").value = a.line2; }
+    const c = (C.challenges || []).find((x) => x.kind === editing.kind);
+    $("#chPreview").innerHTML = STK.svg({ shape: c.shape, line1: editing.line1, line2: editing.line2 });
+    return;
+  }
+  if (e.target.id === "chSave" && editing) {
+    if (!editing.line1.trim()) { toast("Write a word on the sticker first 🌟"); return; }
+    e.target.disabled = true; e.target.textContent = "Saving… 💾";
+    try {
+      const r = await rpc("omar_set_challenge", { p_kind: editing.kind, p_line1: editing.line1, p_line2: editing.line2 });
+      const c = (C.challenges || []).find((x) => x.kind === editing.kind);
+      Object.assign(c, { line1: r.line1, line2: r.line2 });
+      for (const st of ((D.heba && D.heba.stickers) || [])) if (st.kind === c.kind) Object.assign(st, { line1: r.line1, line2: r.line2 });
+      editing = null; render();
+      toast(c.earned ? "Saved! Her sticker has your new words 💕" : "Saved! She'll see it when she unlocks it 🔒💕", 3200);
+    } catch {
+      toast("Couldn't save, try again 🥺"); e.target.disabled = false; e.target.textContent = "Save 💾";
+    }
     return;
   }
   const dv = e.target.closest("[data-dev]");
@@ -235,5 +345,5 @@ document.addEventListener("click", async (e) => {
 });
 
 load();
-setInterval(() => { const a = document.activeElement; if (document.visibilityState === "visible" && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) load(); }, 60000);
+setInterval(() => { const a = document.activeElement; if (document.visibilityState === "visible" && !editing && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) load(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });

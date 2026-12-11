@@ -2,6 +2,9 @@
 "use strict";
 
 const API = "https://jnxwejzqcecwemmdihuw.supabase.co/functions/v1/heba";
+// challenge progress comes straight from the database; this key is public by design (it only opens the functions the database allows)
+const RPC = "https://jnxwejzqcecwemmdihuw.supabase.co/rest/v1/rpc/";
+const PUBLIC_KEY = "sb_publishable_eZ_hyRhj-uj6If7GyL0M2Q_pg_FTCwH";
 const VAPID_PUBLIC = "BD8S-Rb1xrQ6RuEd7k1TKqhpldexJklVsDMLfujs30xW3D9qqlBWbI7EXzna-Q7cU3W5qFC7HD3q_0f3q60DTBo";
 const NICKS = [
   "honey pie", "sweetie", "bobo", "banoty", "my daughter", "bunny", "ktkota", "batbota",
@@ -52,7 +55,20 @@ const CITIES = [
 ];
 // Little notes from Omar: a new one every time she opens the app (no repeats until she's seen them all).
 const NOTES_FROM_OMAR = ["Proud of you 💕", "My girl rules 👑", "3mory is proud of you 🥹", "You are doing great 🌟"];
-const NOTES = NOTES_FROM_OMAR.concat([
+// Omar's newer notes: they show up early (about every other note) until she has seen each one once
+const NEW_FROM_OMAR = [
+  "No matter how far I am, I'm always on your side, {n} 🤍",
+  "You don't have to be perfect today. Just be you, that's my favorite person 💕",
+  "I think about you way more than you think 🥹",
+  "Drink your water, eat your food, and remember 3mory loves you a lot 💧🍽️💌",
+  "One day the distance will be a story we laugh about. Until then, I'm right here 🌙",
+  "You make my days softer just by being in them 🌸",
+  "I'm so lucky it's you. Every single day 🍀",
+  "Hey {n}, proud of you for today. Even the small stuff counts 🐝",
+  "If I were there right now, I'd hug you for a very long time 🫂",
+  "You're my favorite notification 📱💕",
+];
+const NOTES = NOTES_FROM_OMAR.concat(NEW_FROM_OMAR, [
   // taking care of herself
   "Every sip of water is you being kind to yourself 💧",
   "Taking care of yourself is one of the most beautiful things you do 🌸",
@@ -197,20 +213,30 @@ function shuffled(a) {
 function nextNote() {
   const h = new Date().getHours();
   const timely = h >= 4 && h < 11 ? NOTES_MORNING : (h >= 21 || h < 4) ? NOTES_NIGHT : null;
+  const seen = new Set(store.get("heba.omarSeen", []));
+  const freshLeft = NEW_FROM_OMAR.some((t) => !seen.has(t));
   let text;
-  if (timely && Math.random() < 0.35) text = pick(timely);
+  if (timely && Math.random() < (freshLeft ? 0.2 : 0.35)) text = pick(timely);
   else {
     let st = store.get("heba.notes", null);
     if (!st || !Array.isArray(st.deck) || st.n !== NOTES.length || st.i >= st.deck.length) {
       const all = NOTES.map((_, i) => i);
+      const omarOld = all.slice(0, NOTES_FROM_OMAR.length);
+      const omarNew = all.slice(NOTES_FROM_OMAR.length, NOTES_FROM_OMAR.length + NEW_FROM_OMAR.length);
+      const fresh = shuffled(omarNew.filter((i) => !seen.has(NOTES[i])));
       // the very first time, start with Omar's own notes
-      const deck = st ? shuffled(all) : shuffled(all.slice(0, NOTES_FROM_OMAR.length)).concat(shuffled(all.slice(NOTES_FROM_OMAR.length)));
-      st = { deck, i: 0, n: NOTES.length };
+      const lead = st ? [] : shuffled(omarOld);
+      const rest = shuffled(all.filter((i) => !fresh.includes(i) && !lead.includes(i)));
+      // his unseen notes go first, every other card, so she meets them soon
+      const deck = lead.slice();
+      while (fresh.length) { deck.push(fresh.shift()); if (rest.length) deck.push(rest.shift()); }
+      st = { deck: deck.concat(rest), i: 0, n: NOTES.length };
     }
     text = NOTES[st.deck[st.i]];
     st.i++;
     store.set("heba.notes", st);
   }
+  if (NEW_FROM_OMAR.includes(text) && !seen.has(text)) { seen.add(text); store.set("heba.omarSeen", [...seen]); }
   return text.replace(/\{n\}/g, nick);
 }
 
@@ -258,6 +284,8 @@ function dayLabel(day) {
 const deviceId = store.get("heba.device", null) || uuid();
 store.set("heba.device", deviceId);
 let S = store.get("heba.state", null); // last state from the server
+let progress = store.get("heba.progress", null); // challenge numbers from the database
+let progressAt = 0, progressBusy = false;
 if (S && (!S.log || typeof S.log.water_ml !== "number")) S = null; // ignore state saved by the older version
 let nick = pick(NICKS);
 let note = ""; // set once the notes are ready
@@ -849,7 +877,7 @@ function render(opts = {}) {
   const v = $("#view");
   if (tab === "today") v.innerHTML = viewToday();
   else if (tab === "history") v.innerHTML = viewHistory();
-  else if (tab === "stickers") v.innerHTML = viewStickers();
+  else if (tab === "stickers") { v.innerHTML = viewStickers(); loadProgress(); }
   else v.innerHTML = viewSettings();
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   if (opts.splash) { const g = $("#glass"); if (g) { g.classList.remove("splash"); void g.offsetWidth; g.classList.add("splash"); } }
@@ -960,6 +988,7 @@ document.addEventListener("click", (e) => {
   else if (act === "mealEdit") openMealSheet(null, Number(t.dataset.i));
   else if (act === "mood") log("mood", { mood: t.dataset.mood });
   else if (act === "sticker") { const st = (S.stickers || []).find((x) => x.id === Number(t.dataset.id)); if (st) openStickerSheet(st, false); }
+  else if (act === "ach") openAchSheet(t.dataset.kind);
   else if (act === "omarNotes") openOmarNotes();
   else if (act === "moodChange") log("mood", { mood: "" });
   else if (act === "prayer") {
@@ -1017,21 +1046,91 @@ document.addEventListener("click", (e) => {
 function stickerDate(st) {
   return new Date(st.created_at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
-function stickerKind(st) { return String(st.kind).split("-")[0]; }
+function stickerKind(st) { const k = String(st.kind); return /^(prayers-)?ach-/.test(k) ? "ach" : k.split("-")[0]; }
+const ACH = () => window.BBAchievements || { CATS: [], LIST: [], byKind: {} };
+
+// ---------- challenge progress ----------
+async function loadProgress(force) {
+  if (progressBusy || (!force && Date.now() - progressAt < 3000)) return;
+  progressBusy = true; progressAt = Date.now();
+  try {
+    const res = await fetch(RPC + "heba_progress", {
+      method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_device: deviceId }),
+    });
+    const m = res.ok ? await res.json() : null;
+    if (m && typeof m === "object" && !Array.isArray(m)) {
+      const changed = JSON.stringify(m) !== JSON.stringify(progress);
+      progress = m; store.set("heba.progress", m);
+      if (changed && tab === "stickers" && $("#sheet").hidden) render();
+    }
+  } catch { /* offline: keep the last numbers */ } finally { progressBusy = false; }
+}
+function achValue(a) { return progress && typeof progress[a.metric] === "number" ? progress[a.metric] : null; }
+const UNIT_WORDS = { days: ["day", "days"], "in a row": ["day in a row", "days in a row"], L: ["liter", "liters"], meals: ["meal", "meals"],
+  times: ["time", "times"], prayers: ["prayer", "prayers"], bottles: ["bottle", "bottles"] };
+const unitWord = (a, n) => (UNIT_WORDS[a.unit] || [a.unit, a.unit])[n === 1 ? 0 : 1];
+
+function achTile(a, st) {
+  if (st) return `<button class="ach-tile got" data-act="sticker" data-id="${st.id}">${STK.svg(st)}<span class="ach-name">${esc(a.title)}</span></button>`;
+  const v = achValue(a);
+  const pct = v === null ? 0 : Math.min(100, Math.round((v / a.target) * 100));
+  return `<button class="ach-tile" data-act="ach" data-kind="${esc(a.kind)}"><span class="ach-art">${STK.svg({ shape: a.shape, line1: "", line2: "" })}<i class="ach-lock">🔒</i></span>
+    <span class="ach-name">${esc(a.title)}</span><span class="ach-bar"><i style="width:${pct}%"></i></span>
+    <span class="ach-num">${v === null ? "&nbsp;" : v >= a.target ? "ready ✨" : `${v}/${a.target}`}</span></button>`;
+}
+
+function openAchSheet(kind) {
+  const a = ACH().byKind[kind];
+  if (!a) return;
+  const v = achValue(a);
+  const pct = v === null ? 0 : Math.min(100, Math.round((v / a.target) * 100));
+  const left = v === null ? null : a.target - v;
+  const line = v === null ? "Keep going, it's counting 🐝"
+    : left <= 0 ? "You did it! It unlocks the next time you log something 🐝"
+    : `${Math.min(v, a.target)} of ${a.target} ${unitWord(a, a.target)} · ${left} more to go 💪`;
+  openSheet({
+    emoji: "",
+    title: `🔒 ${a.title}`,
+    text: a.desc,
+    buttons: [
+      { html: `<div class="ach-sheet"><span class="ach-art big">${STK.svg({ shape: a.shape, line1: "", line2: "" })}<i class="ach-lock">🔒</i></span>
+        <span class="ach-bar big"><i style="width:${pct}%"></i></span><p class="ach-line">${esc(line)}</p>
+        <p class="muted tiny">What it says is a surprise from Omar 💌</p></div>`, onClick: () => false },
+      { label: "Close", cls: "link-btn" },
+    ],
+  });
+}
 
 function viewStickers() {
   const list = (S.stickers || []);
+  const A = ACH();
+  const showPrayers = !S.settings || S.settings.prayersOn !== false;
+  const daily = list.filter((st) => stickerKind(st) !== "ach");
+  const earned = {};
+  for (const st of list) if (stickerKind(st) === "ach") earned[st.kind] = st;
+  const all = A.LIST.filter((a) => showPrayers || a.cat !== "prayers");
+  const got = all.filter((a) => earned[a.kind]).length;
   const counts = {};
-  for (const st of list) counts[stickerKind(st)] = (counts[stickerKind(st)] || 0) + 1;
+  for (const st of daily) counts[stickerKind(st)] = (counts[stickerKind(st)] || 0) + 1;
   const collect = STK.KINDS.map((k) => `<div class="collect-item ${counts[k.type] ? "" : "locked"}">
       ${STK.svg({ shape: k.shape, line1: "", line2: "" })}${k.label}${counts[k.type] ? ` <b>×${counts[k.type]}</b>` : ""}</div>`).join("");
+  const cats = A.CATS.filter((c) => showPrayers || c.id !== "prayers").map((c) => {
+    const items = all.filter((a) => a.cat === c.id);
+    const n = items.filter((a) => earned[a.kind]).length;
+    return `<section class="card ach-cat"><div class="card-head"><h2>${c.label}</h2><span class="ach-count">${n}/${items.length}</span></div>
+      <div class="ach-grid">${items.map((a) => achTile(a, earned[a.kind])).join("")}</div></section>`;
+  }).join("");
   const album = list.map((st) => `<button data-act="sticker" data-id="${st.id}">${STK.svg(st)}
       <small class="${st.source === "omar" ? "from" : ""}">${st.source === "omar" ? "from Omar 💌" : stickerDate(st)}</small></button>`).join("");
   return `
   <header class="hello"><div class="when">My stickers</div><h1>${list.length ? `${list.length} sticker${list.length === 1 ? "" : "s"}, ${esc(nick)} ✨` : `Your album is waiting ✨`}</h1></header>
-  <section class="card"><div class="card-head"><h2>🌟 Collect them all</h2></div><div class="collect">${collect}</div>
-    <p class="muted tiny" style="text-align:center;margin:10px 0 0">Earn them by reaching your water goal, eating all your meals, praying all 5, and keeping your streaks going 🐝</p></section>
-  <section class="card">${album ? `<div class="album">${album}</div>` : `<p class="muted" style="text-align:center">Your first sticker is one glass of water away 💧</p>`}</section>`;
+  <section class="card ach-top"><div class="card-head"><h2>🏆 Challenges</h2><span class="ach-count">${got}/${all.length}</span></div>
+    <span class="ach-bar big"><i style="width:${all.length ? Math.round((got / all.length) * 100) : 0}%"></i></span>
+    <p class="muted tiny" style="text-align:center;margin:8px 0 0">Every challenge hides a sticker 🔒 Finish it to unlock it and see what it says 💌</p></section>
+  ${cats}
+  <section class="card"><div class="card-head"><h2>🌟 Every-day stickers</h2></div><div class="collect">${collect}</div>
+    <p class="muted tiny" style="text-align:center;margin:10px 0 0">Earn these again and again by reaching your water goal, eating all your meals, praying all 5, and keeping your streaks going 🐝</p></section>
+  <section class="card"><div class="card-head"><h2>📒 My album</h2></div>${album ? `<div class="album">${album}</div>` : `<p class="muted" style="text-align:center">Your first sticker is one glass of water away 💧</p>`}</section>`;
 }
 
 function openStickerSheet(st, isNew) {
@@ -1051,14 +1150,19 @@ function openStickerSheet(st, isNew) {
   buttons.push({ label: isNew ? "Later" : "Close", cls: "link-btn" });
   openSheet({
     emoji: "",
-    title: isNew ? (fromOmar ? "Omar sent you a sticker! 💌" : "New sticker! 🎉") : (fromOmar ? `From Omar 💌 · ${stickerDate(st)}` : `You earned this on ${stickerDate(st)} ✨`),
-    text: isNew && !fromOmar ? stickerReason(st) : "",
+    title: isNew ? (fromOmar ? "Omar sent you a sticker! 💌" : stickerKind(st) === "ach" ? "Challenge unlocked! 🏆" : "New sticker! 🎉")
+      : (fromOmar ? `From Omar 💌 · ${stickerDate(st)}` : `You earned this on ${stickerDate(st)} ✨`),
+    text: (isNew && !fromOmar) || stickerKind(st) === "ach" ? stickerReason(st) : "",
     buttons,
   });
 }
 
 function stickerReason(st) {
   const k = stickerKind(st);
+  if (k === "ach") {
+    const a = ACH().byKind[st.kind];
+    return a ? `${a.title} ✅ ${a.desc}` : "You finished a challenge! 🏆";
+  }
   return {
     water: `You reached your water goal, ${nick}! 💧`, meals: "You ate all your meals today 😋", prayers: "All 5 prayers today, mashallah 🤍",
     perfect: "A perfect day! Water, meals and everything 👑", streak: "Water goal 3 days in a row 🔥", week: "A whole week of water goals!! 🐝🏆",

@@ -305,3 +305,24 @@ button.chip { border: 0; }
 .notes-list div { background: #fff5f9; border-radius: 16px; padding: 10px 12px; margin-bottom: 8px; font-size: 16px; line-height: 1.4; }
 .notes-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
 .note-more { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #c45d8a; }
+
+/* challenge stickers */
+.ach-count { font-size: 13px; font-weight: 800; color: var(--pink); background: #fff0f5; border-radius: 999px; padding: 3px 10px; }
+.ach-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 6px; }
+.ach-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 0 4px; border-radius: 14px; transition: transform .12s; min-width: 0; }
+.ach-tile:active { transform: scale(.92); }
+.ach-tile svg { width: 100%; max-width: 78px; height: auto; display: block; }
+.ach-art { position: relative; display: block; width: 100%; max-width: 78px; }
+.ach-art svg { opacity: .2; filter: grayscale(1); }
+.ach-lock { position: absolute; right: 2px; bottom: 2px; font-style: normal; font-size: 15px; line-height: 1; background: #fff; border-radius: 50%; padding: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.ach-name { font-size: 10.5px; font-weight: 700; line-height: 1.2; color: var(--muted); text-align: center; min-height: 2.4em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 0 2px; }
+.ach-tile.got .ach-name { color: var(--ink, #3a2a35); }
+.ach-bar { display: block; width: 78%; height: 5px; border-radius: 999px; background: #f1e6ec; overflow: hidden; }
+.ach-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ffb3cf, var(--pink)); }
+.ach-bar.big { width: 100%; height: 9px; margin: 6px 0 0; }
+.ach-num { font-size: 10px; font-weight: 800; color: var(--pink); }
+.ach-sheet { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ach-sheet .ach-art.big { max-width: 150px; }
+.ach-sheet .ach-art.big .ach-lock { font-size: 24px; padding: 5px; }
+.ach-sheet .ach-bar.big { width: 80%; }
+.ach-line { font-weight: 800; margin: 6px 0 0; text-align: center; }
