@@ -610,8 +610,17 @@
       requestAnimationFrame(frame);
     },
 
-    later(ms, fn) { const id = setTimeout(fn, ms); this.timers.push(id); return id; },
-    clearLater() { this.timers.forEach(clearTimeout); this.timers = []; },
+    // little timelines run on his own clock (pause in the background, slow down in slow-mo)
+    later(ms, fn) { const item = { at: this.bee.t + ms / 1000, fn }; this.timers.push(item); return item; },
+    clearLater() { this.timers = []; },
+    runTimers() {
+      if (!this.timers.length) return;
+      const t = this.bee.t;
+      const due = this.timers.filter((x) => x.at <= t);
+      if (!due.length) return;
+      this.timers = this.timers.filter((x) => x.at > t);
+      due.forEach((x) => x.fn());
+    },
 
     // ── arriving when she opens the app ──
     arrive() {
@@ -1077,6 +1086,7 @@
     // every frame: bed blanket, dimming under popups
     onTick(dt) {
       const bee = this.bee;
+      this.runTimers();
       if (this.hobby) this.hobbyTick(dt);
       if (!bee.music.hidden) { bee.music.style.left = (bee.x + bee.w * 0.02).toFixed(1) + "px"; bee.music.style.top = (bee.y + bee.h * 0.06).toFixed(1) + "px"; }
       const now = performance.now();
