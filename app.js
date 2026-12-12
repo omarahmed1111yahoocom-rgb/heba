@@ -442,6 +442,9 @@ async function refreshSubscription() {
 }
 
 // ---------- logging ----------
+// tell Bumble what just happened (he lives in bumble-react.js)
+function beeEvent(type, detail = {}) { try { window.dispatchEvent(new CustomEvent("heba:" + type, { detail })); } catch { /* old browsers */ } }
+
 async function log(what, extra = {}) {
   if (!S) return;
   const before = JSON.parse(JSON.stringify(S.log));
@@ -471,6 +474,7 @@ async function log(what, extra = {}) {
   }
   render({ splash: what === "water" });
   celebrate(what, extra, hadBefore, goal);
+  beeEvent("log", { what, extra, hadBefore, goal });
   try {
     await api({ action: "log", what, ...extra });
     render();
@@ -733,6 +737,7 @@ function noteCard() {
   if (ln && (!ln.read || omarNoteShown === ln.id)) {
     if (!ln.read && omarNoteShown !== ln.id) {
       omarNoteShown = ln.id;
+      setTimeout(() => beeEvent("note", { id: ln.id }), 60);
       setTimeout(() => api({ action: "noteRead", id: ln.id }).catch(() => {}), 2500);
       setTimeout(() => hearts(["💌", "💕", "💖"], 10), 400);
     }
@@ -1058,6 +1063,7 @@ document.addEventListener("click", (e) => {
     play("pop");
     render();
     window.scrollTo({ top: 0 });
+    beeEvent("tab", { tab });
     return;
   }
   const act = t.dataset.act;
@@ -1094,6 +1100,7 @@ document.addEventListener("click", (e) => {
     nick = pick(NICKS.filter((n) => n !== nick));
     play("pop");
     render();
+    beeEvent("nick");
     const n = document.querySelector(".hello .nick");
     if (n) n.classList.add("bounce");
   } else if (act === "goal") {
@@ -1266,7 +1273,7 @@ function celebrateNewStickers() {
   openStickerSheet(st, true);
   api({ action: "stickersSeen", ids: [st.id] }).catch(() => {});
   const waitClose = setInterval(() => {
-    if ($("#sheet").hidden) { clearInterval(waitClose); celebrating = false; setTimeout(celebrateNewStickers, 500); }
+    if ($("#sheet").hidden) { clearInterval(waitClose); celebrating = false; beeEvent("sticker", { kind: st.kind, source: st.source }); setTimeout(celebrateNewStickers, 2200); }
   }, 400);
 }
 

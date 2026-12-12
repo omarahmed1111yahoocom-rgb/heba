@@ -81,6 +81,14 @@
           <button data-hobby="wx_gust">💨 Gust</button><button data-hobby="wx_goggles">🥽 Goggles</button><button data-hobby="wx_shades">😎 Shades</button>
           <button data-hobby="wx_moon">🌙 Moon</button>
         </div>
+        <div class="bb-dev-row"><span class="bb-dev-ttl">Reacts</span>
+          <button data-hobby="rx_cheers">🥂 Cheers</button><button data-hobby="rx_goal">🎉 Goal</button><button data-hobby="rx_over">🐳 Extra</button>
+          <button data-hobby="rx_oops">🙈 Oops</button><button data-hobby="rx_nom">😋 Nom</button><button data-hobby="rx_pray">🤲 Pray</button>
+          <button data-hobby="rx_great">🥰 Great</button><button data-hobby="rx_comfort">🤍 Sad</button><button data-hobby="rx_tired">😴 Tired</button>
+          <button data-hobby="rx_flex">💪 Vitamins</button><button data-hobby="rx_mail">💌 Mail</button><button data-hobby="rx_clap">👏 Sticker</button>
+          <button data-hobby="rx_party">👑 Perfect</button><button data-hobby="rx_review">📅 Week</button><button data-hobby="rx_morning">☀️ Morning</button>
+          <button data-hobby="rx_late">🌙 Late</button>
+        </div>
         <div class="bb-dev-info" id="bbInfo">Fake data · touch anywhere and he looks at your finger</div>
       </div>`;
     document.body.appendChild(d);
