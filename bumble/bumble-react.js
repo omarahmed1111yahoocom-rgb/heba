@@ -375,7 +375,7 @@
   // 🌟 after she sees a new sticker: he claps
   def("rx_clap", {
     pri: 2, dur: 1.8, face: "excited", finaleFace: "happy_squint",
-    start(h) { h.c = 0; bubble(h.bee, "yay! ✨", 1400); },
+    start(h) { h.c = 0; bubble(h.bee, (h.opts && h.opts.text) || "yay! ✨", 1600); },
     arms: (h, t) => [-58 + Math.sin(t * 17) * 20, 58 - Math.sin(t * 17) * 20],
     update(h) { const c = Math.floor(h.t / 0.185); if (c !== h.c && h.t < 1.5) { h.c = c; if (c % 2) SND().pop(); } if (h.t > 0.6 && !h.sp) { h.sp = 1; h.ctl.burst("spark", 3); } },
     finale() { return 300; },
@@ -569,6 +569,11 @@
   });
 
   addEventListener("heba:sticker", () => { setTimeout(() => run("rx_clap"), 250); });
+  // love coupons: a happy clap when one unlocks, and when she sends one to Omar
+  addEventListener("heba:coupon", (e) => {
+    const what = e.detail && e.detail.what;
+    setTimeout(() => run("rx_clap", { text: what === "used" ? "sending it to Omar 💌" : "a love coupon! 🎟️" }), 300);
+  });
 
   // things that wait for him to settle (he may still be flying in to say hi): Omar's note first, then hello moments
   const queue = [];

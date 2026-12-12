@@ -300,6 +300,8 @@ store.set("heba.device", deviceId);
 let S = store.get("heba.state", null); // last state from the server
 let progress = store.get("heba.progress", null); // challenge numbers from the database
 let progressAt = 0, progressBusy = false;
+let coupons = store.get("heba.coupons", null); // Omar's love coupons (from the database)
+let couponsAt = 0, couponsBusy = false, couponWait = false;
 if (S && (!S.log || typeof S.log.water_ml !== "number")) S = null; // ignore state saved by the older version
 let nick = pick(NICKS);
 let note = ""; // set once the notes are ready
@@ -957,6 +959,7 @@ function viewSettings() {
 
 function render(opts = {}) {
   if (S && window.BBWeather) BBWeather.setPlace(S.lat, S.lon, S.place);
+  if (S && !couponsAt) { couponsAt = 1; setTimeout(() => loadCoupons(true), 1500); }
   if (!S) {
     $("#view").innerHTML = `<header class="hello"><div class="when">${greeting()}</div><h1><span class="nick">${esc(cap(nick))}</span> 💕</h1><div class="date">Getting your day ready… 🌸</div></header>`;
     return;
@@ -964,7 +967,7 @@ function render(opts = {}) {
   const v = $("#view");
   if (tab === "today") v.innerHTML = viewToday();
   else if (tab === "history") v.innerHTML = viewHistory();
-  else if (tab === "stickers") { v.innerHTML = viewStickers(); loadProgress(); }
+  else if (tab === "stickers") { v.innerHTML = viewStickers(); loadProgress(); loadCoupons(); }
   else v.innerHTML = viewSettings();
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   if (opts.splash) { const g = $("#glass"); if (g) { g.classList.remove("splash"); void g.offsetWidth; g.classList.add("splash"); } }
@@ -1079,6 +1082,7 @@ document.addEventListener("click", (e) => {
   else if (act === "sticker") { const st = (S.stickers || []).find((x) => x.id === Number(t.dataset.id)); if (st) openStickerSheet(st, false); }
   else if (act === "ach") openAchSheet(t.dataset.kind);
   else if (act === "wx") openWeatherSheet();
+  else if (act === "coupon") { const c = (coupons || []).find((x) => x.id === Number(t.dataset.id)); if (c) openCouponSheet(c, false); }
   else if (act === "omarNotes") openOmarNotes();
   else if (act === "moodChange") log("mood", { mood: "" });
   else if (act === "prayer") {
@@ -1192,6 +1196,108 @@ function openAchSheet(kind) {
   });
 }
 
+// ---------- love coupons from Omar ----------
+async function rpcCall(fn, args) {
+  const res = await fetch(RPC + fn, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+  const d = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((d && d.message) || `HTTP ${res.status}`);
+  return d;
+}
+async function loadCoupons(force) {
+  if (couponsBusy || (!force && Date.now() - couponsAt < 3000)) return;
+  couponsBusy = true; couponsAt = Date.now();
+  try {
+    const list = await rpcCall("heba_coupons", { p_device: deviceId });
+    if (Array.isArray(list)) {
+      const changed = JSON.stringify(list) !== JSON.stringify(coupons);
+      coupons = list; store.set("heba.coupons", list);
+      if (changed && tab === "stickers" && $("#sheet").hidden) render();
+      celebrateNewCoupons();
+    }
+  } catch { /* offline: keep the last list */ } finally { couponsBusy = false; }
+}
+const cpState = (c) => (c.done ? "done" : c.requested ? "sent" : c.earned ? "ready" : "locked");
+const cpDate = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+// a new coupon unlocked (a challenge, or a gift from Omar): show it once, after any sticker popups
+function celebrateNewCoupons() {
+  if (!coupons || couponWait) return;
+  const seen = new Set(store.get("heba.couponsSeen", []));
+  const fresh = coupons.find((c) => c.earned && !c.requested && !seen.has(c.id));
+  if (!fresh) return;
+  if (celebrating || !$("#sheet").hidden || $("#app").hidden) { couponWait = true; setTimeout(() => { couponWait = false; celebrateNewCoupons(); }, 2500); return; }
+  seen.add(fresh.id); store.set("heba.couponsSeen", [...seen]);
+  play("pop"); hearts();
+  openCouponSheet(fresh, true);
+  beeEvent("coupon", { what: "new" });
+}
+function couponTicket(c) {
+  const st = cpState(c);
+  let sub, right;
+  if (st === "locked") {
+    const a = c.unlock && ACH().byKind[c.unlock];
+    const v = a ? achValue(a) : null;
+    sub = a ? `🔒 ${esc(a.title)}` : "🎁 A gift from Omar, whenever he wants";
+    right = a && v !== null ? `<span class="cp-side"><span class="ach-bar"><i style="width:${Math.min(100, Math.round((v / a.target) * 100))}%"></i></span>${Math.min(v, a.target)}/${a.target}</span>` : `<span class="cp-side">🔒</span>`;
+  } else if (st === "ready") { sub = esc(c.details || "From Omar 💌"); right = `<span class="cp-side cp-go">Use 💌</span>`; }
+  else if (st === "sent") { sub = "Sent to Omar, he's on it 💌"; right = `<span class="cp-side">⏳</span>`; }
+  else { sub = `Used ${cpDate(c.done)} ✓`; right = `<span class="cp-side">✅</span>`; }
+  return `<button class="cp ${st}" data-act="coupon" data-id="${c.id}"><span class="cp-emoji">${esc(c.emoji)}</span><span class="cp-txt"><b>${esc(c.title)}</b><small>${sub}</small></span>${right}</button>`;
+}
+function couponsCard() {
+  if (!coupons || !coupons.length) return "";
+  const order = { ready: 0, sent: 1, locked: 2, done: 3 };
+  const list = coupons.slice().sort((a, b) => order[cpState(a)] - order[cpState(b)]);
+  const got = coupons.filter((c) => c.earned).length;
+  return `<section class="card cp-card"><div class="card-head"><h2>🎟️ Love coupons</h2><span class="ach-count">${got}/${coupons.length}</span></div>
+    <p class="muted tiny" style="margin:-4px 0 10px">From Omar 💌 Finish challenges to unlock them, then use them whenever you want</p>
+    <div class="cp-list">${list.map(couponTicket).join("")}</div></section>`;
+}
+async function useCoupon(c) {
+  try {
+    const list = await rpcCall("heba_use_coupon", { p_device: deviceId, p_id: c.id });
+    if (Array.isArray(list)) { coupons = list; store.set("heba.coupons", list); }
+    render(); hearts(); play("pop");
+    toast("Sent to Omar! He'll make it happen 💌", 3200);
+    beeEvent("coupon", { what: "used" });
+  } catch { toast("Couldn't send it, try again in a bit 🥺"); }
+}
+function openCouponSheet(c, isNew) {
+  const st = cpState(c);
+  if (st === "ready") {
+    openSheet({
+      emoji: c.emoji,
+      title: isNew ? "A love coupon from Omar! 🎟️" : c.title,
+      text: isNew ? `${c.title}${c.details ? ": " + c.details : ""}` : c.details,
+      buttons: [
+        { label: "Use it now 💌", onClick: () => { useCoupon(c); } },
+        { label: isNew ? "Save it for later" : "Not yet", cls: "link-btn" },
+      ],
+    });
+  } else if (st === "locked") {
+    const a = c.unlock && ACH().byKind[c.unlock];
+    const v = a ? achValue(a) : null;
+    const pct = a && v !== null ? Math.min(100, Math.round((v / a.target) * 100)) : 0;
+    openSheet({
+      emoji: c.emoji,
+      title: `🔒 ${c.title}`,
+      text: c.details,
+      buttons: [
+        { html: `<div class="ach-sheet">${a ? `<p class="ach-line">Unlocks with: ${esc(a.title)}</p><p class="muted tiny" style="margin:0">${esc(a.desc)}</p>
+          <span class="ach-bar big"><i style="width:${pct}%"></i></span>${v !== null ? `<p class="muted tiny" style="margin:4px 0 0">${Math.min(v, a.target)} of ${a.target}</p>` : ""}`
+          : `<p class="ach-line">Omar will give you this one himself 🎁</p>`}</div>`, onClick: () => false },
+        { label: "Close", cls: "link-btn" },
+      ],
+    });
+  } else {
+    openSheet({
+      emoji: c.emoji,
+      title: c.title,
+      text: st === "sent" ? "You used this one. Omar knows, and he's on it 💌" : `Used on ${cpDate(c.done)}. Hope it was the best 💕`,
+      buttons: [{ label: "Close", cls: "link-btn" }],
+    });
+  }
+}
+
 function viewStickers() {
   const list = (S.stickers || []);
   const A = ACH();
@@ -1215,6 +1321,7 @@ function viewStickers() {
       <small class="${st.source === "omar" ? "from" : ""}">${st.source === "omar" ? "from Omar 💌" : stickerDate(st)}</small></button>`).join("");
   return `
   <header class="hello"><div class="when">My stickers</div><h1>${list.length ? `${list.length} sticker${list.length === 1 ? "" : "s"}, ${esc(nick)} ✨` : `Your album is waiting ✨`}</h1></header>
+  ${couponsCard()}
   <section class="card ach-top"><div class="card-head"><h2>🏆 Challenges</h2><span class="ach-count">${got}/${all.length}</span></div>
     <span class="ach-bar big"><i style="width:${all.length ? Math.round((got / all.length) * 100) : 0}%"></i></span>
     <p class="muted tiny" style="text-align:center;margin:8px 0 0">Every challenge hides a sticker 🔒 Finish it to unlock it and see what it says 💌</p></section>
@@ -1273,7 +1380,10 @@ function celebrateNewStickers() {
   openStickerSheet(st, true);
   api({ action: "stickersSeen", ids: [st.id] }).catch(() => {});
   const waitClose = setInterval(() => {
-    if ($("#sheet").hidden) { clearInterval(waitClose); celebrating = false; beeEvent("sticker", { kind: st.kind, source: st.source }); setTimeout(celebrateNewStickers, 2200); }
+    if ($("#sheet").hidden) {
+      clearInterval(waitClose); celebrating = false; beeEvent("sticker", { kind: st.kind, source: st.source }); setTimeout(celebrateNewStickers, 2200);
+      if (stickerKind(st) === "ach") setTimeout(() => loadCoupons(true), 2600); // a challenge may have unlocked a coupon
+    }
   }, 400);
 }
 
@@ -1446,3 +1556,5 @@ setInterval(() => {
   const pill = $("#nextPill");
   if (pill && S && tab === "today") { const np = nextPrayer(); pill.textContent = `${np.p} ${untilText(np.t - Date.now())}`; }
 }, 30000);
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S) loadCoupons(true); });

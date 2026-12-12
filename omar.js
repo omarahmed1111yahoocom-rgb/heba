@@ -34,6 +34,9 @@ let D = null; // last data from the server
 let C = null; // her challenges (from the database)
 let cErr = false;
 let editing = null; // { kind, line1, line2 } while Omar rewrites a challenge sticker
+let CP = null; // her love coupons
+let cpEdit = null; // { id|null, emoji, title, details, unlock } while Omar writes one
+let cpDel = null; // coupon id waiting for a second tap to delete
 const openCats = new Set();
 const ACH = window.BBAchievements;
 let draft = "";
@@ -86,6 +89,64 @@ function weatherCard(H) {
     ${text ? `<button class="big-btn wx-send" data-wxnote="${esc(text)}">Send her: ${esc(text)}</button>` : ""}
     <p class="muted tiny" style="margin:8px 0 0">Bumble is dressed for it on her phone 🐝 · weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
   </section>`;
+}
+
+// ── love coupons ──
+const cpState = (c) => (c.done ? "done" : c.requested ? "sent" : c.earned ? "ready" : "locked");
+const shortDate = (iso) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
+function unlockOptions(sel) {
+  const opts = ACH.CATS.filter((c) => c.id !== "prayers").map((cat) => {
+    const items = ACH.LIST.filter((a) => a.cat === cat.id);
+    return `<optgroup label="${esc(cat.label)}">${items.map((a) => `<option value="${esc(a.kind)}" ${a.kind === sel ? "selected" : ""}>${esc(a.title)}</option>`).join("")}</optgroup>`;
+  }).join("");
+  return `<option value="" ${!sel ? "selected" : ""}>Only as a gift from me 🎁</option>${opts}`;
+}
+function couponEditor(c) {
+  const e = cpEdit;
+  return `<div class="ch-editor cp-editor">
+    <div class="cp-ed-row"><input class="stk-in cp-emoji-in" id="cpEmoji" maxlength="4" value="${esc(e.emoji)}" aria-label="Emoji">
+      <input class="stk-in" id="cpTitle" dir="auto" maxlength="60" value="${esc(e.title)}" placeholder="A long call"></div>
+    <input class="stk-in" id="cpDetails" dir="auto" maxlength="160" value="${esc(e.details)}" placeholder="A little line under it (optional)">
+    <label class="muted tiny" for="cpUnlock" style="display:block;margin:2px 0 4px">Unlocks when she finishes:</label>
+    <select class="stk-in" id="cpUnlock">${unlockOptions(e.unlock)}</select>
+    <button class="big-btn" id="cpSave">Save 💾</button>
+    <div class="ch-btns">${c && cpState(c) === "locked" ? `<button id="cpGift">🎁 Give it now</button>` : ""}${c ? `<button id="cpDelete">${cpDel === c.id ? "Tap again to delete" : "🗑️ Delete"}</button>` : ""}<button id="cpCancel">Cancel</button></div>
+  </div>`;
+}
+function couponRequestsCard() {
+  const req = (CP || []).filter((c) => cpState(c) === "sent");
+  if (!req.length) return "";
+  return `<section class="card cp-req"><div class="card-head"><h2>💌 She used a coupon!</h2></div>
+    ${req.map((c) => `<div class="cp-req-row"><span class="cp-e">${esc(c.emoji)}</span><div class="cp-i"><b>${esc(c.title)}</b><small>She asked ${shortDate(c.requested)}</small></div>
+      <button class="cp-done-btn" data-cpdone="${c.id}">Done ✅</button></div>`).join("")}</section>`;
+}
+function couponsCard() {
+  if (!CP) return "";
+  const P = (C && C.progress) || {};
+  const got = CP.filter((c) => c.earned).length;
+  const rows = CP.map((c) => {
+    const st = cpState(c);
+    const a = c.unlock && ACH.byKind[c.unlock];
+    let line;
+    if (st === "locked") line = a ? `🔒 ${esc(a.title)}${typeof P[a.metric] === "number" ? ` · ${Math.min(P[a.metric], a.target)}/${a.target}` : ""}` : "🎁 Only when you give it";
+    else if (st === "ready") line = `✨ Unlocked${c.gift ? " (your gift)" : ""}, she hasn't used it yet`;
+    else if (st === "sent") line = "💌 She used it! Waiting for you";
+    else line = `✅ Done ${shortDate(c.done)} · <button class="link-btn cp-again" data-cpagain="${c.id}">give it back 🔁</button>`;
+    const row = `<div class="cp-row ${st}"><span class="cp-e">${esc(c.emoji)}</span>
+      <div class="cp-i"><b>${esc(c.title)}</b>${c.details ? `<small>${esc(c.details)}</small>` : ""}<span class="cp-u">${line}</span></div>
+      <button class="ch-edit" data-cpedit="${c.id}" aria-label="Edit">✏️</button></div>`;
+    return cpEdit && cpEdit.id === c.id ? row + couponEditor(c) : row;
+  }).join("");
+  return `<section class="card">
+    <div class="card-head"><h2>🎟️ Her love coupons</h2><span class="pill">${got}/${CP.length} unlocked</span></div>
+    <p class="muted tiny" style="margin:0 0 6px">Each one unlocks when she finishes a challenge (or when you give it). When she uses one, it shows up at the top of this page 💌</p>
+    ${rows}
+    ${cpEdit && cpEdit.id === null ? couponEditor(null) : `<button class="big-btn" id="cpNew" style="margin-top:12px">+ New coupon</button>`}
+  </section>`;
+}
+async function loadCoupons() {
+  try { CP = await rpc("omar_coupons", {}); } catch { /* keep the last list */ }
+  if (D && !editing && !cpEdit) render();
 }
 
 function challengesCard() {
@@ -220,6 +281,7 @@ function render() {
     <div class="date">Last opened ${ago(D.heba.lastSeen)} · reminders ${H.subscribed ? "on ✅" : "not on yet"} · times in her time zone</div>
   </header>
 
+  ${couponRequestsCard()}
   ${weatherCard(H)}
 
   <section class="card">
@@ -230,6 +292,7 @@ function render() {
   </section>
 
   ${stickerCard}
+  ${couponsCard()}
   ${challengesCard()}
   ${fromHebaCard}
 
@@ -265,12 +328,13 @@ function render() {
 async function loadChallenges() {
   try { C = await rpc("omar_challenges", {}); cErr = false; }
   catch { cErr = !C; }
-  if (D && !editing) render();
+  if (D && !editing && !cpEdit) render();
 }
 
 async function load() {
   loadChallenges();
-  try { await api({ action: "partner" }); if (!editing) render(); }
+  loadCoupons();
+  try { await api({ action: "partner" }); if (!editing && !cpEdit) render(); }
   catch (e) {
     $("#view").innerHTML = `<header class="hello"><h1>${e.message === "wrong link" ? "This link isn't right 🔒" : "Couldn't load 🥺"}</h1>
       <div class="date">${e.message === "wrong link" ? "Use the exact link you were given." : "Check your internet and pull to refresh."}</div></header>`;
@@ -279,6 +343,9 @@ async function load() {
 
 document.addEventListener("input", (e) => {
   if (e.target.id === "noteIn") draft = e.target.value;
+  if (cpEdit && ["cpEmoji", "cpTitle", "cpDetails", "cpUnlock"].includes(e.target.id)) {
+    cpEdit = { ...cpEdit, emoji: $("#cpEmoji").value, title: $("#cpTitle").value, details: $("#cpDetails").value, unlock: $("#cpUnlock").value };
+  }
   if ((e.target.id === "ach1" || e.target.id === "ach2") && editing) {
     editing.line1 = $("#ach1").value; editing.line2 = $("#ach2").value;
     const c = (C.challenges || []).find((x) => x.kind === editing.kind);
@@ -312,6 +379,52 @@ document.addEventListener("click", async (e) => {
       render(); hearts(); toast("Sticker sent! It just popped up on her phone 🌟💌", 3500);
     }
     catch (err) { toast(err.message === "Heba hasn't opened the app yet" ? "Heba hasn't opened the app yet 🥺" : "Couldn't send it, try again 🥺"); e.target.disabled = false; e.target.textContent = "Send sticker 🌟"; }
+    return;
+  }
+  // ── coupons ──
+  const cpe = e.target.closest("[data-cpedit]");
+  if (cpe) {
+    const c = CP.find((x) => x.id === Number(cpe.dataset.cpedit));
+    cpDel = null;
+    cpEdit = cpEdit && cpEdit.id === c.id ? null : { id: c.id, emoji: c.emoji, title: c.title, details: c.details, unlock: c.unlock || "" };
+    render();
+    if (cpEdit) { const el = $("#cpTitle"); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" }); }
+    return;
+  }
+  if (e.target.id === "cpNew") { cpDel = null; cpEdit = { id: null, emoji: "🎟️", title: "", details: "", unlock: "" }; render(); const el = $("#cpTitle"); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } return; }
+  if (e.target.id === "cpCancel") { cpEdit = null; cpDel = null; render(); return; }
+  if (e.target.id === "cpSave" && cpEdit) {
+    if (!cpEdit.title.trim()) { toast("Give the coupon a name first 🎟️"); return; }
+    e.target.disabled = true; e.target.textContent = "Saving… 💾";
+    try {
+      CP = await rpc("omar_coupon_save", { p_id: cpEdit.id, p_emoji: cpEdit.emoji, p_title: cpEdit.title, p_details: cpEdit.details, p_unlock: cpEdit.unlock || null });
+      const isNew = cpEdit.id === null;
+      cpEdit = null; render(); toast(isNew ? "New coupon added! 🎟️💕" : "Saved! 🎟️", 2600);
+    } catch { toast("Couldn't save, try again 🥺"); e.target.disabled = false; e.target.textContent = "Save 💾"; }
+    return;
+  }
+  if (e.target.id === "cpGift" && cpEdit) {
+    try { CP = await rpc("omar_coupon_gift", { p_id: cpEdit.id }); cpEdit = null; render(); hearts(); toast("Given! It pops up next time she opens the app 🎁💕", 3400); }
+    catch { toast("Couldn't do it, try again 🥺"); }
+    return;
+  }
+  if (e.target.id === "cpDelete" && cpEdit) {
+    if (cpDel !== cpEdit.id) { cpDel = cpEdit.id; e.target.textContent = "Tap again to delete"; return; }
+    try { CP = await rpc("omar_coupon_delete", { p_id: cpEdit.id }); cpEdit = null; cpDel = null; render(); toast("Coupon deleted"); }
+    catch { toast("Couldn't delete it, try again 🥺"); }
+    return;
+  }
+  const cpd = e.target.closest("[data-cpdone]");
+  if (cpd) {
+    cpd.disabled = true;
+    try { CP = await rpc("omar_coupon_done", { p_id: Number(cpd.dataset.cpdone) }); render(); hearts(); toast("Done! You're the best 💕", 2600); }
+    catch { toast("Couldn't save, try again 🥺"); cpd.disabled = false; }
+    return;
+  }
+  const cpa = e.target.closest("[data-cpagain]");
+  if (cpa) {
+    try { CP = await rpc("omar_coupon_done", { p_id: Number(cpa.dataset.cpagain), p_again: true }); render(); toast("She can use it again 🔁💕", 2600); }
+    catch { toast("Couldn't do it, try again 🥺"); }
     return;
   }
   const ed = e.target.closest("[data-edit]");
@@ -377,5 +490,5 @@ document.addEventListener("click", async (e) => {
 
 if (window.BBWeather) BBWeather.onChange(() => { const a = document.activeElement; if (D && !editing && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) render(); });
 load();
-setInterval(() => { const a = document.activeElement; if (document.visibilityState === "visible" && !editing && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) load(); }, 60000);
+setInterval(() => { const a = document.activeElement; if (document.visibilityState === "visible" && !editing && !cpEdit && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) load(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
