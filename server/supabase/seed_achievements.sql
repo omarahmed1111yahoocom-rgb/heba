@@ -60,14 +60,6 @@ insert into public.achievements (kind, cat, sort, shape, line1, line2, metric, t
   ('ach-perfect-days-7', 'care', 58, 'trophy', '٧ أيام كاملة', 'مفيش زيك', 'perfect_days', 7),
   ('ach-perfect-days-14', 'care', 59, 'gem', '١٤ يوم كامل', 'ألماظة', 'perfect_days', 14),
   ('ach-perfect-days-30', 'care', 60, 'rainbow', 'شهر كامل!!', 'أسطورة', 'perfect_days', 30),
-  ('ach-perfect-streak-7', 'care', 61, 'crown', 'أسبوع مثالي', 'ملكة الملكات', 'perfect_streak', 7),
-  ('ach-days-3', 'together', 62, 'potato', '٣ أيام سوا', 'يا بطاطتي', 'used_days', 3),
-  ('ach-days-7', 'together', 63, 'chick', 'أسبوع سوا', 'يا كتكوتة', 'used_days', 7),
-  ('ach-days-14', 'together', 64, 'duck', 'أسبوعين سوا', 'يا بطتي', 'used_days', 14),
-  ('ach-days-30', 'together', 65, 'bunny', 'شهر سوا', 'يا أرنوبة', 'used_days', 30),
-  ('ach-days-60', 'together', 66, 'strawberry', '٦٠ يوم سوا', 'يا فراولتي', 'used_days', 60),
-  ('ach-days-100', 'together', 67, 'honeypot', '١٠٠ يوم سوا', 'يا عسل', 'used_days', 100),
-  ('ach-days-200', 'together', 68, 'flower', '٢٠٠ يوم سوا', 'يا وردتي', 'used_days', 200),
-  ('ach-days-365', 'together', 69, 'crown', 'سنة سوا!', 'بحبك', 'used_days', 365)
+  ('ach-perfect-streak-7', 'care', 61, 'crown', 'أسبوع مثالي', 'ملكة الملكات', 'perfect_streak', 7)
 on conflict (kind) do update set cat = excluded.cat, sort = excluded.sort, shape = excluded.shape,
   metric = excluded.metric, target = excluded.target;  -- never overwrite words Omar rewrote

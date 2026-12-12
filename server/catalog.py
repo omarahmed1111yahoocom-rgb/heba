@@ -11,7 +11,6 @@ CATS = [
     ("prayers", "🤲 Prayers"),
     ("mood", "💭 Feelings"),
     ("care", "🌟 Self-care & perfect days"),
-    ("together", "🐝 Days together"),
 ]
 # (kind, cat, shape, line1, line2, title, description, metric, target, unit)
 A = []
@@ -74,12 +73,7 @@ for n, shape, l1, l2 in [(1, "honeypot", "يوم كامل!", "يا عسل"), (3,
         ("Water goal + all 3 meals + all 5 prayers in one day" if n == 1 else f"Have {n} perfect days"), "perfect_days", n, "days")
 add("ach-perfect-streak-7", "care", "crown", "أسبوع مثالي", "ملكة الملكات", "Perfect week", "7 perfect days in a row", "perfect_streak", 7, "in a row")
 
-# 🐝 days together
-for n, shape, l1, l2 in [(3, "potato", "٣ أيام سوا", "يا بطاطتي"), (7, "chick", "أسبوع سوا", "يا كتكوتة"), (14, "duck", "أسبوعين سوا", "يا بطتي"),
-                         (30, "bunny", "شهر سوا", "يا أرنوبة"), (60, "strawberry", "٦٠ يوم سوا", "يا فراولتي"), (100, "honeypot", "١٠٠ يوم سوا", "يا عسل"),
-                         (200, "flower", "٢٠٠ يوم سوا", "يا وردتي"), (365, "crown", "سنة سوا!", "بحبك")]:
-    add(f"ach-days-{n}", "together", shape, l1, l2, f"{n} days together" if n != 365 else "A whole year together",
-        f"Use the app on {n} different days", "used_days", n, "days")
+# 🐝 days together: taken out for now (Omar's call, Dec 12); the shapes stay for later rewards
 
 assert len({a[0] for a in A}) == len(A), "duplicate kinds"
 print(len(A), "challenges")

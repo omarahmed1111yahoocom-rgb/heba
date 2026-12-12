@@ -3,7 +3,7 @@
    Omar can rewrite the words from his page, so the database copy of line1/line2 is the live one. */
 (function () {
   "use strict";
-  const CATS = [{"id": "water", "label": "💧 Water"}, {"id": "meals", "label": "🍽️ Meals"}, {"id": "prayers", "label": "🤲 Prayers"}, {"id": "mood", "label": "💭 Feelings"}, {"id": "care", "label": "🌟 Self-care & perfect days"}, {"id": "together", "label": "🐝 Days together"}];
+  const CATS = [{"id": "water", "label": "💧 Water"}, {"id": "meals", "label": "🍽️ Meals"}, {"id": "prayers", "label": "🤲 Prayers"}, {"id": "mood", "label": "💭 Feelings"}, {"id": "care", "label": "🌟 Self-care & perfect days"}];
   const LIST = [
 {
 "kind": "ach-water-days-1",
@@ -748,102 +748,6 @@
 "metric": "perfect_streak",
 "target": 7,
 "unit": "in a row"
-},
-{
-"kind": "ach-days-3",
-"cat": "together",
-"shape": "potato",
-"line1": "٣ أيام سوا",
-"line2": "يا بطاطتي",
-"title": "3 days together",
-"desc": "Use the app on 3 different days",
-"metric": "used_days",
-"target": 3,
-"unit": "days"
-},
-{
-"kind": "ach-days-7",
-"cat": "together",
-"shape": "chick",
-"line1": "أسبوع سوا",
-"line2": "يا كتكوتة",
-"title": "7 days together",
-"desc": "Use the app on 7 different days",
-"metric": "used_days",
-"target": 7,
-"unit": "days"
-},
-{
-"kind": "ach-days-14",
-"cat": "together",
-"shape": "duck",
-"line1": "أسبوعين سوا",
-"line2": "يا بطتي",
-"title": "14 days together",
-"desc": "Use the app on 14 different days",
-"metric": "used_days",
-"target": 14,
-"unit": "days"
-},
-{
-"kind": "ach-days-30",
-"cat": "together",
-"shape": "bunny",
-"line1": "شهر سوا",
-"line2": "يا أرنوبة",
-"title": "30 days together",
-"desc": "Use the app on 30 different days",
-"metric": "used_days",
-"target": 30,
-"unit": "days"
-},
-{
-"kind": "ach-days-60",
-"cat": "together",
-"shape": "strawberry",
-"line1": "٦٠ يوم سوا",
-"line2": "يا فراولتي",
-"title": "60 days together",
-"desc": "Use the app on 60 different days",
-"metric": "used_days",
-"target": 60,
-"unit": "days"
-},
-{
-"kind": "ach-days-100",
-"cat": "together",
-"shape": "honeypot",
-"line1": "١٠٠ يوم سوا",
-"line2": "يا عسل",
-"title": "100 days together",
-"desc": "Use the app on 100 different days",
-"metric": "used_days",
-"target": 100,
-"unit": "days"
-},
-{
-"kind": "ach-days-200",
-"cat": "together",
-"shape": "flower",
-"line1": "٢٠٠ يوم سوا",
-"line2": "يا وردتي",
-"title": "200 days together",
-"desc": "Use the app on 200 different days",
-"metric": "used_days",
-"target": 200,
-"unit": "days"
-},
-{
-"kind": "ach-days-365",
-"cat": "together",
-"shape": "crown",
-"line1": "سنة سوا!",
-"line2": "بحبك",
-"title": "A whole year together",
-"desc": "Use the app on 365 different days",
-"metric": "used_days",
-"target": 365,
-"unit": "days"
 }
 ];
 
