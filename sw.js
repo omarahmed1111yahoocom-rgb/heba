@@ -1,11 +1,11 @@
 /* Bumble Bee 🐝 service worker: offline shell + reminders */
-const CACHE = "heba-v11";
+const CACHE = "heba-v12";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
-  "./sounds/water.mp3", "./sounds/meal.mp3", "./sounds/prayer.mp3", "./sounds/pop.mp3", "./stickers.js", "./achievements.js",
+  "./sounds/water.mp3", "./sounds/meal.mp3", "./sounds/prayer.mp3", "./sounds/pop.mp3", "./stickers.js", "./achievements.js", "./weather.js",
   "./fonts/baloo-bhaijaan-2-arabic-700-normal.woff2", "./fonts/baloo-bhaijaan-2-latin-700-normal.woff2",
-  "./bumble/bumble.css", "./bumble/bumble-art.js", "./bumble/bumble-sound.js", "./bumble/bumble-bed.js", "./bumble/bumble-hobbies.js", "./bumble/bumble-life.js", "./bumble/bumble.js", "./bumble/bumble-boot.js",
+  "./bumble/bumble.css", "./bumble/bumble-art.js", "./bumble/bumble-sound.js", "./bumble/bumble-bed.js", "./bumble/bumble-hobbies.js", "./bumble/bumble-life.js", "./bumble/bumble.js", "./bumble/bumble-boot.js", "./bumble/bumble-weather.js",
 ];
 
 self.addEventListener("install", (e) => {

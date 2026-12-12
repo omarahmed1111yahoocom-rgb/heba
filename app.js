@@ -68,6 +68,17 @@ const NEW_FROM_OMAR = [
   "If I were there right now, I'd hug you for a very long time 🫂",
   "You're my favorite notification 📱💕",
 ];
+// notes that match the weather where she is ({p} = her town)
+const NOTES_WEATHER = {
+  rain: ["It's raining in {p} 🌧️ Stay cozy and dry, {n}", "Rainy day = warm drink + blanket ☔💕", "Take an umbrella if you go out, {n} ☔"],
+  cold: ["It's chilly today 🧣 Wear something warm, {n}", "Cold outside, warm tea inside ☕💕", "Stay warm for me today 🧣"],
+  hot: ["It's hot today 🥵 Keep your water close, {n} 💧", "Hot day in {p}! Extra water please 💧😤", "Stay in the shade today, my sunshine ☀️"],
+  windy: ["Windy out there 💨 Hold your hijab tight 😄", "So windy today 💨 Don't fly away, {n} 🐝"],
+  dusty: ["Dusty day 🌪️ Stay inside if you can, {n}", "Dust outside 😷 Close the windows and drink your water 💧"],
+  fog: ["Foggy today 🌫️ Take it slow, {n}", "Can't see the street, but I can still see how pretty you are 🌫️💕"],
+  sunny: ["Sunny day in {p} ☀️ Just like you", "The sun is out ☀️ Go get a little sunshine, {n}"],
+  clear: ["Look outside, the sky is pretty tonight 🌙", "Same moon over both of us tonight 🌙💕"],
+};
 const NOTES = NOTES_FROM_OMAR.concat(NEW_FROM_OMAR, [
   // taking care of herself
   "Every sip of water is you being kind to yourself 💧",
@@ -211,6 +222,9 @@ function shuffled(a) {
   return b;
 }
 function nextNote() {
+  const w = window.BBWeather && BBWeather.now();
+  const wl = w && NOTES_WEATHER[w.kind];
+  if (wl && Math.random() < 0.3) return pick(wl).replace(/\{n\}/g, nick).replace(/\{p\}/g, w.place || (S && S.place) || "Belqas");
   const h = new Date().getHours();
   const timely = h >= 4 && h < 11 ? NOTES_MORNING : (h >= 21 || h < 4) ? NOTES_NIGHT : null;
   const seen = new Set(store.get("heba.omarSeen", []));
@@ -608,8 +622,72 @@ function waterCard() {
       <span class="muted tiny">${last ? `Last: ${fmtMl(last.ml)} at ${timeFmt(last.at)}` : "Tap what you just drank 💙"}</span>
       ${last ? `<button class="undo-link" data-act="unwater">Undo ↩︎</button>` : ""}
     </div>
+    ${hotHint(L.water_ml, goal)}
   </section>`;
 }
+
+// ---------- weather (the real sky where she is) ----------
+const WX_TIPS = { rain: "Bumble has his umbrella ready ☔", cold: "Bumble put on his scarf 🧣 You too!", hot: "Drink a little extra today 💧",
+  windy: "Hold on to your hijab 💨", dusty: "Better stay in today if you can 🌪️", fog: "Take it slow outside 🌫️", sunny: "A perfect day for a little sunshine ☀️",
+  clear: "The moon is out tonight 🌙", cloudy: "A soft, cloudy day ☁️" };
+const wxNow = () => (window.BBWeather ? BBWeather.now() : null);
+function wxChip() {
+  const w = wxNow();
+  return w ? ` <button class="wx-chip" data-act="wx">${w.icon} ${w.temp}° in ${esc(w.place || S.place || "")}</button>` : "";
+}
+function hotHint(ml, goal) {
+  const w = wxNow();
+  if (!w || !w.hotDay || w.night || ml >= goal + S.settings.bottleMl) return "";
+  return `<p class="wx-hint">🥵 It's ${Math.max(w.max, w.temp)}° in ${esc(w.place || S.place || "")} today. Maybe one extra bottle? 💧</p>`;
+}
+function openWeatherSheet() {
+  const w = wxNow();
+  if (!w) return;
+  const tf = (ms) => (ms ? new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: S.tz || "Africa/Cairo" }) : "");
+  const where = w.place || S.place || "";
+  openSheet({
+    emoji: w.icon,
+    title: `${cap(w.label)} in ${where}`,
+    text: `Now ${w.temp}°${w.feels !== w.temp ? ` (feels like ${w.feels}°)` : ""} · today ${w.min}° to ${w.max}°`,
+    buttons: [
+      { html: `<div class="wx-sheet">${w.sunrise ? `<span>🌅 Sunrise ${tf(w.sunrise)}</span><span>🌇 Sunset ${tf(w.sunset)}</span>` : ""}
+        <p>${esc(WX_TIPS[w.kind] || "")}</p></div>`, onClick: () => false },
+      { label: "Close", cls: "link-btn" },
+      { html: `<p class="muted tiny" style="text-align:center;margin:4px 0 0">Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>`, onClick: () => false },
+    ],
+  });
+}
+// a light, rare rain shower across the screen when it rains there (never in the way of a tap)
+const wxFxOn = () => store.get("heba.wxfx", "on") !== "off";
+let nextShower = 0;
+function rainShower() {
+  if (document.querySelector(".wx-rain") || document.hidden || $("#app").hidden) return;
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const box = document.createElement("div");
+  box.className = "wx-rain";
+  box.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 34; i++) {
+    const d = document.createElement("i");
+    d.style.left = `${Math.random() * 100}%`;
+    d.style.animationDelay = `${(Math.random() * 3.2).toFixed(2)}s`;
+    d.style.animationDuration = `${(0.75 + Math.random() * 0.45).toFixed(2)}s`;
+    d.style.opacity = (0.5 + Math.random() * 0.4).toFixed(2);
+    box.appendChild(d);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.classList.add("out"), 4300);
+  setTimeout(() => box.remove(), 5200);
+}
+setInterval(() => {
+  const w = wxNow();
+  if (!w || w.kind !== "rain" || !wxFxOn() || document.hidden) { nextShower = 0; return; }
+  if (!nextShower) nextShower = Date.now() + 4000;
+  if (Date.now() >= nextShower) { rainShower(); nextShower = Date.now() + (180 + Math.random() * 180) * 1000; }
+}, 2000);
+if (window.BBWeather) BBWeather.onChange(() => {
+  const a = document.activeElement;
+  if (S && tab === "today" && $("#sheet").hidden && !(a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA"))) render();
+});
 
 function mealsCard() {
   const set = S.settings, L = S.log;
@@ -732,7 +810,7 @@ function viewToday() {
   <header class="hello">
     <div class="when">${greeting()}</div>
     <h1><button class="nick" data-act="nick">${esc(cap(nick))}</button> 💕</h1>
-    <div class="date">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
+    <div class="date">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}${wxChip()}</div>
   </header>
   ${noteCard()}
   ${banner}
@@ -860,6 +938,9 @@ function viewSettings() {
       <span class="switch"><input type="checkbox" id="s-bumble" data-bee-toggle ${window.BumbleBoot && !window.BumbleBoot.enabled() ? "" : "checked"}><span></span></span></div>
     <div class="set-row"><label for="s-bumble-snd">His little sounds 🔊<span class="hint">chirps and giggles (quiet when your phone is on silent)</span></label>
       <span class="switch"><input type="checkbox" id="s-bumble-snd" data-bee-sound ${window.BumbleSound && !window.BumbleSound.enabled() ? "" : "checked"}><span></span></span></div>
+    <div class="set-row"><label for="s-wxfx">Weather effects 🌧️<span class="hint">rain drops on the screen now and then when it rains in ${esc(S.place || "your town")}</span></label>
+      <span class="switch"><input type="checkbox" id="s-wxfx" data-wx-fx ${wxFxOn() ? "checked" : ""}><span></span></span></div>
+    <p class="muted tiny" style="margin:8px 0 0">Bumble dresses for the real weather where you are · weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
   </section>
 
   <section class="card omar-sees">
@@ -870,6 +951,7 @@ function viewSettings() {
 }
 
 function render(opts = {}) {
+  if (S && window.BBWeather) BBWeather.setPlace(S.lat, S.lon, S.place);
   if (!S) {
     $("#view").innerHTML = `<header class="hello"><div class="when">${greeting()}</div><h1><span class="nick">${esc(cap(nick))}</span> 💕</h1><div class="date">Getting your day ready… 🌸</div></header>`;
     return;
@@ -927,6 +1009,7 @@ function openPauseSheet() {
 document.addEventListener("change", (e) => {
   const el = e.target;
   if (!S) return;
+  if (el.matches && el.matches("[data-wx-fx]")) { store.set("heba.wxfx", el.checked ? "on" : "off"); toast(el.checked ? "Rain drops on 🌧️" : "Rain drops off", 1400); return; }
   if (el.dataset.med) {
     const i = Number(el.dataset.idx);
     const meds = S.settings.meds.map((m) => ({ ...m }));
@@ -989,6 +1072,7 @@ document.addEventListener("click", (e) => {
   else if (act === "mood") log("mood", { mood: t.dataset.mood });
   else if (act === "sticker") { const st = (S.stickers || []).find((x) => x.id === Number(t.dataset.id)); if (st) openStickerSheet(st, false); }
   else if (act === "ach") openAchSheet(t.dataset.kind);
+  else if (act === "wx") openWeatherSheet();
   else if (act === "omarNotes") openOmarNotes();
   else if (act === "moodChange") log("mood", { mood: "" });
   else if (act === "prayer") {

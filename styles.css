@@ -326,3 +326,16 @@ button.chip { border: 0; }
 .ach-sheet .ach-art.big .ach-lock { font-size: 24px; padding: 5px; }
 .ach-sheet .ach-bar.big { width: 80%; }
 .ach-line { font-weight: 800; margin: 6px 0 0; text-align: center; }
+
+/* weather */
+.wx-chip { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 2px 9px; border-radius: 999px; background: #fff; color: var(--ink);
+  font-size: 13px; font-weight: 700; box-shadow: 0 1px 6px rgba(58,46,79,.08); vertical-align: 1px; }
+.wx-chip:active { transform: scale(.95); }
+.wx-hint { margin: 10px 0 0; padding: 9px 12px; border-radius: 14px; background: #fff4e6; color: #a8611d; font-size: 14px; font-weight: 700; text-align: center; }
+.wx-sheet { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; color: var(--muted); font-weight: 700; font-size: 15px; }
+.wx-sheet p { flex-basis: 100%; text-align: center; margin: 6px 0 2px; color: var(--ink); font-size: 16px; }
+.wx-rain { position: fixed; inset: 0; z-index: 15; pointer-events: none; overflow: hidden; transition: opacity .9s; }
+.wx-rain.out { opacity: 0; }
+.wx-rain i { position: absolute; top: -40px; width: 3px; height: 28px; border-radius: 3px; background: linear-gradient(#9fd6ff00, #5fb3f0); animation: wx-fall 1s linear infinite; }
+@keyframes wx-fall { to { transform: translate3d(-40px, calc(100vh + 60px), 0) rotate(12deg); } }
+@media (prefers-reduced-motion: reduce) { .wx-rain { display: none; } }

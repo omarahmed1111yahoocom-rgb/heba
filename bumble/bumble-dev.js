@@ -70,6 +70,17 @@
           <button data-hobby="gentle">🌷 Gentle</button>
           <button data-hobby="milestone">🎉 7 days</button>
         </div>
+        <div class="bb-dev-row"><span class="bb-dev-ttl">Sky</span>
+          <button data-wx="real">📍 Real</button><button data-wx="rain">🌧️ Rain</button><button data-wx="cold">🥶 Cold</button><button data-wx="hot">🥵 Hot</button>
+          <button data-wx="windy">💨 Wind</button><button data-wx="dusty">🌪️ Dust</button><button data-wx="fog">🌫️ Fog</button><button data-wx="sunny">☀️ Sun</button>
+          <button data-wx="clear">🌙 Night</button><button data-wx="cloudy">☁️ Cloudy</button>
+        </div>
+        <div class="bb-dev-row"><span class="bb-dev-ttl">Weather</span>
+          <button data-hobby="wx_shake">☔ Shake</button><button data-hobby="wx_feel">🌧️ Feel</button><button data-hobby="wx_fan">🍃 Fan</button>
+          <button data-hobby="wx_sip">💧 Sip</button><button data-hobby="wx_cocoa">☕ Cocoa</button><button data-hobby="wx_shiver">🥶 Brrr</button>
+          <button data-hobby="wx_gust">💨 Gust</button><button data-hobby="wx_goggles">🥽 Goggles</button><button data-hobby="wx_shades">😎 Shades</button>
+          <button data-hobby="wx_moon">🌙 Moon</button>
+        </div>
         <div class="bb-dev-info" id="bbInfo">Fake data · touch anywhere and he looks at your finger</div>
       </div>`;
     document.body.appendChild(d);
@@ -81,6 +92,13 @@
       if (!b) return;
       if (b.dataset.face) { B.setExpression(b.dataset.face); mark(); return; }
       if (b.dataset.hobby) { B.startHobbyNow(b.dataset.hobby, false); return; }
+      if (b.dataset.wx && window.BBWeather) {
+        window.BBWeather.force(b.dataset.wx === "real" ? null : b.dataset.wx);
+        d.querySelectorAll("[data-wx]").forEach((x) => x.classList.toggle("on", x === b));
+        const w = window.BBWeather.now();
+        info.textContent = w ? `Sky: ${w.icon} ${w.label}, ${w.temp}° (feels ${w.feels}°)` : "No weather yet";
+        return;
+      }
       const a = b.dataset.d;
       if (a === "min") { d.classList.add("min"); sessionStorage.setItem("bbDevOpen", "0"); }
       if (a === "open") { d.classList.remove("min"); sessionStorage.setItem("bbDevOpen", "1"); }

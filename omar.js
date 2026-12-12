@@ -10,6 +10,10 @@ const SERVER_SHAPES = ["star", "heart", "drop", "badge", "crown", "bee"];
 const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 const MEAL_EMOJI = { Breakfast: "🥐", Lunch: "🍝", Dinner: "🍲", Snack: "🍪", Meal: "🍽️" };
 const MOODS = { great: ["🥰", "great"], good: ["🙂", "good"], meh: ["😐", "meh"], sad: ["😢", "sad"], tired: ["😫", "tired"] };
+// a one-tap note that matches her weather
+const WX_NOTE = { rain: "Take an umbrella if you go out ☔💕", cold: "Wear something warm today 🧣💕", hot: "Drink extra water today, it's hot 🥵💧",
+  windy: "Windy day 💨 hold your hijab tight 😄", dusty: "Stay inside if you can, it's dusty 🌪️", fog: "Foggy out there 🌫️ take it slow 💕",
+  sunny: "Enjoy the sun today ☀️💕", clear: "Look at the moon tonight 🌙 I'm looking at it too", cloudy: "Cloudy day ☁️ thinking of you 💕" };
 const QUICK = ["Drink your water 😤💧", "I miss you 🥺", "Proud of you 💕", "Did you eat? 🍝", "Good morning my girl ☀️", "Sleep well, little bee 🌙"];
 
 const $ = (s) => document.querySelector(s);
@@ -69,6 +73,19 @@ async function rpc(fn, args) {
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error((data && data.message) || `HTTP ${res.status}`);
   return data;
+}
+
+function weatherCard(H) {
+  const w = window.BBWeather && BBWeather.now();
+  if (!w) return "";
+  const tf = (ms) => (ms ? new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: H.tz || "Africa/Cairo" }) : "");
+  const text = WX_NOTE[w.kind];
+  return `<section class="card wx-card">
+    <div class="card-head"><h2>${w.icon} ${esc(H.place || "Her town")} right now</h2></div>
+    <div class="wx-now"><b>${w.temp}°</b><span>${esc(w.label)}${w.feels !== w.temp ? `, feels like ${w.feels}°` : ""}<small>today ${w.min}° to ${w.max}°${w.sunset ? ` · sunset ${tf(w.sunset)}` : ""}</small></span></div>
+    ${text ? `<button class="big-btn wx-send" data-wxnote="${esc(text)}">Send her: ${esc(text)}</button>` : ""}
+    <p class="muted tiny" style="margin:8px 0 0">Bumble is dressed for it on her phone 🐝 · weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
+  </section>`;
 }
 
 function challengesCard() {
@@ -139,6 +156,7 @@ function render() {
       <div class="date">Send her the link and come back here after she sets it up 💌</div></header>`;
     return;
   }
+  if (window.BBWeather) BBWeather.setPlace(H.lat, H.lon, H.place);
   const tz = H.tz, L = H.log, s = H.settings;
   const goal = s.waterGoalMl;
   const behind = (H.waterExpected || 0) - L.water_ml;
@@ -201,6 +219,8 @@ function render() {
     <h1>Here's Heba's day 🐝</h1>
     <div class="date">Last opened ${ago(D.heba.lastSeen)} · reminders ${H.subscribed ? "on ✅" : "not on yet"} · times in her time zone</div>
   </header>
+
+  ${weatherCard(H)}
 
   <section class="card">
     <div class="card-head"><h2>💌 Send her a note</h2></div>
@@ -327,6 +347,17 @@ document.addEventListener("click", async (e) => {
   }
   const dv = e.target.closest("[data-dev]");
   if (dv) { try { await api({ action: "partnerSelect", id: dv.dataset.dev }); render(); toast("Got it 💕"); } catch { toast("Couldn't save 🥺"); } return; }
+  const wn = e.target.closest("[data-wxnote]");
+  if (wn) {
+    wn.disabled = true; wn.textContent = "Sending… 💌";
+    try {
+      await api({ action: "partnerNote", text: wn.dataset.wxnote });
+      render(); hearts();
+      const last = (D.notes || [])[0];
+      toast(last && last.push_status >= 200 && last.push_status < 300 ? "Sent! It just popped up on her phone 💌" : "Saved! She'll see it next time she opens the app 💌", 3500);
+    } catch { toast("Couldn't send, try again 🥺"); render(); }
+    return;
+  }
   if (e.target.id === "sendBtn") {
     const text = ($("#noteIn").value || "").trim();
     if (!text) { toast("Write something sweet first 💕"); return; }
@@ -344,6 +375,7 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+if (window.BBWeather) BBWeather.onChange(() => { const a = document.activeElement; if (D && !editing && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) render(); });
 load();
 setInterval(() => { const a = document.activeElement; if (document.visibilityState === "visible" && !editing && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) load(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
