@@ -1,5 +1,5 @@
 insert into public.achievements (kind, cat, sort, shape, line1, line2, metric, target) values
-  ('ach-water-days-1', 'water', 0, 'chick', 'أول ٢ لتر!', 'يا كتكوتة', 'water_days', 1),
+  ('ach-water-days-1', 'water', 0, 'chick', 'أول هدف مية!', 'يا كتكوتة', 'water_days', 1),
   ('ach-water-days-3', 'water', 1, 'drop', '٣ أيام مية', 'يا بنوتي', 'water_days', 3),
   ('ach-water-days-7', 'water', 2, 'bottle', 'أسبوع مية', 'يا فراولتي', 'water_days', 7),
   ('ach-water-days-14', 'water', 3, 'cloud', '١٤ يوم مية', 'إنتي جامدة', 'water_days', 14),

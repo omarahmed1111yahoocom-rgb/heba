@@ -17,7 +17,7 @@ A = []
 def add(*row): A.append(row)
 
 # 💧 water
-for n, shape, l1, l2 in [(1, "chick", "أول ٢ لتر!", "يا كتكوتة"), (3, "drop", "٣ أيام مية", "يا بنوتي"), (7, "bottle", "أسبوع مية", "يا فراولتي"),
+for n, shape, l1, l2 in [(1, "chick", "أول هدف مية!", "يا كتكوتة"), (3, "drop", "٣ أيام مية", "يا بنوتي"), (7, "bottle", "أسبوع مية", "يا فراولتي"),
                          (14, "cloud", "١٤ يوم مية", "إنتي جامدة"), (30, "rainbow", "شهر مية!", "يا بطلة"), (60, "gem", "٦٠ يوم مية", "يا ألماظة"),
                          (100, "trophy", "١٠٠ يوم مية", "أسطورة")]:
     add(f"ach-water-days-{n}", "water", shape, l1, l2, "First water goal" if n == 1 else f"Water goal × {n}",

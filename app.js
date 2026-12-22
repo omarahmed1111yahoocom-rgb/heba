@@ -959,6 +959,14 @@ function viewSettings() {
 
 function render(opts = {}) {
   if (S && window.BBWeather) BBWeather.setPlace(S.lat, S.lon, S.place);
+  // Omar can change her water goal from his page: tell her once when it changes
+  if (S && S.settings && typeof S.settings.waterGoalMl === "number") {
+    const seen = store.get("heba.goalSeen", 2000);
+    if (seen !== S.settings.waterGoalMl) {
+      store.set("heba.goalSeen", S.settings.waterGoalMl);
+      setTimeout(() => toast(`Omar set your water goal to ${fmtMl(S.settings.waterGoalMl)} 💧 You can change it in Settings`, 4500), 1500);
+    }
+  }
   if (S && !couponsAt) { couponsAt = 1; setTimeout(() => loadCoupons(true), 1500); }
   if (!S) {
     $("#view").innerHTML = `<header class="hello"><div class="when">${greeting()}</div><h1><span class="nick">${esc(cap(nick))}</span> 💕</h1><div class="date">Getting your day ready… 🌸</div></header>`;
@@ -1109,6 +1117,7 @@ document.addEventListener("click", (e) => {
     if (n) n.classList.add("bounce");
   } else if (act === "goal") {
     const g = clamp(S.settings.waterGoalMl + Number(t.dataset.d), 500, 5000);
+    store.set("heba.goalSeen", g); // her own change: no "Omar set…" message
     play("pop");
     patchSettings({ waterGoalMl: g });
     render();

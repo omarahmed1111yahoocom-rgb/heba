@@ -9,7 +9,7 @@
 "kind": "ach-water-days-1",
 "cat": "water",
 "shape": "chick",
-"line1": "أول ٢ لتر!",
+"line1": "أول هدف مية!",
 "line2": "يا كتكوتة",
 "title": "First water goal",
 "desc": "Reach your water goal for the first time",

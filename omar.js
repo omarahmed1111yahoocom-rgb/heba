@@ -37,6 +37,7 @@ let editing = null; // { kind, line1, line2 } while Omar rewrites a challenge st
 let CP = null; // her love coupons
 let cpEdit = null; // { id|null, emoji, title, details, unlock } while Omar writes one
 let cpDel = null; // coupon id waiting for a second tap to delete
+let goalTimer = null;
 const openCats = new Set();
 const ACH = window.BBAchievements;
 let draft = "";
@@ -307,6 +308,8 @@ function render() {
     <div class="amount">${fmtMl(L.water_ml)}<small> / ${fmtMl(goal)}</small></div>
     <div class="bigbar"><i style="width:${Math.min(100, (L.water_ml / goal) * 100).toFixed(0)}%"></i></div>
     <div class="muted tiny">${(L.drinks || []).length ? `Last drink ${tf(L.drinks[L.drinks.length - 1].at, tz)}` : "No water logged yet today"}</div>
+    <div class="goal-row"><span>Her daily goal</span>
+      <span class="o-stepper"><button data-goal="-250" aria-label="Lower her goal">−</button><b>${fmtMl(goal)}</b><button data-goal="250" aria-label="Raise her goal">+</button></span></div>
   </section>
 
   <section class="card">
@@ -379,6 +382,21 @@ document.addEventListener("click", async (e) => {
       render(); hearts(); toast("Sticker sent! It just popped up on her phone 🌟💌", 3500);
     }
     catch (err) { toast(err.message === "Heba hasn't opened the app yet" ? "Heba hasn't opened the app yet 🥺" : "Couldn't send it, try again 🥺"); e.target.disabled = false; e.target.textContent = "Send sticker 🌟"; }
+    return;
+  }
+  // ── her water goal (−/+ 250 ml; the last tap wins) ──
+  const gb = e.target.closest("[data-goal]");
+  if (gb && D && D.heba) {
+    const s = D.heba.settings;
+    const next = Math.min(5000, Math.max(500, s.waterGoalMl + Number(gb.dataset.goal)));
+    if (next === s.waterGoalMl) return;
+    s.waterGoalMl = next;
+    render();
+    clearTimeout(goalTimer);
+    goalTimer = setTimeout(async () => {
+      try { const ml = await rpc("omar_set_water_goal", { p_ml: next }); s.waterGoalMl = ml; render(); toast(`Her water goal is now ${fmtMl(ml)} 💧`, 2600); }
+      catch { toast("Couldn't change it, try again 🥺"); load(); }
+    }, 700);
     return;
   }
   // ── coupons ──
