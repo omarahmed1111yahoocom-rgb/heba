@@ -569,6 +569,15 @@
   });
 
   addEventListener("heba:sticker", () => { setTimeout(() => run("rx_clap"), 250); });
+  // she sent Omar a kiss or a note
+  addEventListener("heba:sent", (e) => {
+    const d = e.detail || {}, ctl = B();
+    if (!ready(ctl)) return;
+    if (d.kind === "kiss") {
+      ctl.bee.react("blush", 1600); SND().mwah(); ctl.burst("heart", 2);
+      bubble(ctl.bee, d.count > 1 ? `${d.count} kisses on the way! 💋` : "mwah! on its way 💋", 1700);
+    } else setTimeout(() => run("rx_clap", { text: "delivered to Omar 💌" }), 300);
+  });
   // love coupons: a happy clap when one unlocks, and when she sends one to Omar
   addEventListener("heba:coupon", (e) => {
     const what = e.detail && e.detail.what;

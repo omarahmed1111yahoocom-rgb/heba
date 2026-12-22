@@ -38,6 +38,8 @@ let CP = null; // her love coupons
 let cpEdit = null; // { id|null, emoji, title, details, unlock } while Omar writes one
 let cpDel = null; // coupon id waiting for a second tap to delete
 let goalTimer = null;
+let INB = null; // kisses and notes from Heba
+let inbNew = new Set(); // ids that were new when this page opened
 const openCats = new Set();
 const ACH = window.BBAchievements;
 let draft = "";
@@ -114,6 +116,51 @@ function couponEditor(c) {
     <div class="ch-btns">${c && cpState(c) === "locked" ? `<button id="cpGift">🎁 Give it now</button>` : ""}${c ? `<button id="cpDelete">${cpDel === c.id ? "Tap again to delete" : "🗑️ Delete"}</button>` : ""}<button id="cpCancel">Cancel</button></div>
   </div>`;
 }
+function inboxCard() {
+  if (!INB || !INB.length) return "";
+  const today = new Date().toDateString();
+  const kissesToday = INB.filter((x) => x.kind === "kiss" && new Date(x.at).toDateString() === today).reduce((n, x) => n + x.count, 0);
+  const rows = INB.slice(0, 15).map((x) => {
+    const when = `${new Date(x.at).toDateString() === today ? "" : shortDate(x.at) + " · "}${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    const nw = inbNew.has(x.id) ? ` <span class="new-badge">NEW</span>` : "";
+    return x.kind === "kiss"
+      ? `<div class="inb-row kiss"><span class="inb-e">😘</span><span class="inb-t"><b>${x.count > 1 ? `${x.count} kisses` : "A kiss"}</b>${nw}<small>${when}</small></span></div>`
+      : `<div class="inb-row note"><span class="inb-e">✍️</span><span class="inb-t"><span class="inb-note" dir="auto">${esc(x.text)}</span>${nw}<small>${when}</small></span></div>`;
+  }).join("");
+  return `<section class="card inb-card"><div class="card-head"><h2>💌 From Heba</h2>${kissesToday ? `<span class="pill">😘 ${kissesToday} today</span>` : ""}</div>${rows}</section>`;
+}
+async function loadInbox(first) {
+  try {
+    const list = await rpc("omar_inbox", {});
+    if (!Array.isArray(list)) return;
+    const fresh = list.filter((x) => !x.seen);
+    fresh.forEach((x) => inbNew.add(x.id));
+    INB = list;
+    if (D && !editing && !cpEdit) render();
+    if (fresh.length) {
+      const kisses = fresh.filter((x) => x.kind === "kiss").reduce((n, x) => n + x.count, 0);
+      kissRain(Math.min(40, 8 + kisses * 2));
+      const notes = fresh.filter((x) => x.kind === "note").length;
+      toast([kisses ? `${kisses} kiss${kisses === 1 ? "" : "es"} 😘` : "", notes ? `${notes} note${notes === 1 ? "" : "s"} ✍️` : ""].filter(Boolean).join(" and ") + " from Heba 💕", 3600);
+      setTimeout(() => rpc("omar_inbox_seen", {}).catch(() => {}), 2500);
+    }
+  } catch { /* keep the last list */ }
+}
+function kissRain(n) {
+  const fx = $("#fx");
+  if (!fx) return;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("span");
+    s.textContent = ["💋", "😘", "💕", "💖"][i % 4];
+    s.style.left = `${Math.random() * 100}%`;
+    s.style.setProperty("--dx", `${(Math.random() - 0.5) * 120}px`);
+    s.style.setProperty("--rot", `${(Math.random() - 0.5) * 80}deg`);
+    s.style.animationDelay = `${Math.random() * 1.2}s`;
+    fx.appendChild(s);
+    setTimeout(() => s.remove(), 4200);
+  }
+}
+
 function couponRequestsCard() {
   const req = (CP || []).filter((c) => cpState(c) === "sent");
   if (!req.length) return "";
@@ -282,6 +329,7 @@ function render() {
     <div class="date">Last opened ${ago(D.heba.lastSeen)} · reminders ${H.subscribed ? "on ✅" : "not on yet"} · times in her time zone</div>
   </header>
 
+  ${inboxCard()}
   ${couponRequestsCard()}
   ${weatherCard(H)}
 
@@ -337,6 +385,7 @@ async function loadChallenges() {
 async function load() {
   loadChallenges();
   loadCoupons();
+  loadInbox();
   try { await api({ action: "partner" }); if (!editing && !cpEdit) render(); }
   catch (e) {
     $("#view").innerHTML = `<header class="hello"><h1>${e.message === "wrong link" ? "This link isn't right 🔒" : "Couldn't load 🥺"}</h1>

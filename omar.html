@@ -11,7 +11,7 @@
   <meta name="theme-color" content="#ffe4ee">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=18">
   <style>
     .o-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #f4f0fa; font-size: 16px; }
     .o-row:last-child { border-bottom: 0; }
@@ -95,15 +95,24 @@
     .o-stepper { display: flex; align-items: center; gap: 10px; }
     .o-stepper button { width: 38px; height: 38px; border-radius: 50%; background: #fff0f6; color: var(--pink); font-size: 22px; font-weight: 800; line-height: 1; }
     .o-stepper b { min-width: 62px; text-align: center; }
+    .inb-card { border: 2px solid #ffc6da; }
+    .inb-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px dashed #f6e3ec; }
+    .inb-row:first-of-type { border-top: 0; }
+    .inb-e { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; background: #fff0f6; }
+    .inb-t { flex: 1; min-width: 0; }
+    .inb-t b { font-size: 15px; }
+    .inb-t small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+    .inb-note { display: block; background: #fff7fb; border-radius: 14px 14px 14px 4px; padding: 8px 11px; font-size: 16px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+    .new-badge { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--pink); color: #fff; font-size: 11px; font-weight: 800; vertical-align: middle; }
   </style>
 </head>
 <body>
   <main id="app" class="screen"><div id="view"><header class="hello"><h1>Loading Heba's day… 🐝</h1></header></div></main>
   <div id="toast" class="toast" hidden></div>
   <div id="fx" aria-hidden="true"></div>
-  <script src="stickers.js?v=17"></script>
-  <script src="achievements.js?v=17"></script>
-  <script src="weather.js?v=17"></script>
-  <script src="omar.js?v=17"></script>
+  <script src="stickers.js?v=18"></script>
+  <script src="achievements.js?v=18"></script>
+  <script src="weather.js?v=18"></script>
+  <script src="omar.js?v=18"></script>
 </body>
 </html>

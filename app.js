@@ -302,6 +302,8 @@ let progress = store.get("heba.progress", null); // challenge numbers from the d
 let progressAt = 0, progressBusy = false;
 let coupons = store.get("heba.coupons", null); // Omar's love coupons (from the database)
 let couponsAt = 0, couponsBusy = false, couponWait = false;
+let sent = store.get("heba.sent", []); // what she sent Omar lately (to show "Omar saw it ✓")
+let sentAt = 0, kissPending = 0, kissTimer = null;
 if (S && (!S.log || typeof S.log.water_ml !== "number")) S = null; // ignore state saved by the older version
 let nick = pick(NICKS);
 let note = ""; // set once the notes are ready
@@ -747,6 +749,7 @@ function noteCard() {
       <div class="note-top">💌 New note from Omar <span class="new-badge">NEW</span></div>
       <p class="note-msg" id="noteMsg">${esc(ln.text)}</p>
       <div class="note-sign">— Omar 💌 · ${timeFmt(ln.at)}</div>
+      <button class="note-reply" data-act="sendNote">Reply 💌</button>
     </section>
     ${(S.omarNotes || []).length > 1 ? `<div style="text-align:center;margin:-6px 0 8px"><button class="note-more" data-act="omarNotes">💌 Read all ${S.omarNotes.length} notes Omar sent you</button></div>` : ""}`;
   }
@@ -757,6 +760,109 @@ function noteCard() {
     <div class="note-sign">— Omar 💌</div>
   </section>
   ${many ? `<div style="text-align:center;margin:-6px 0 8px"><button class="note-more" data-act="omarNotes">💌 Read all ${many} note${many === 1 ? "" : "s"} Omar sent you</button></div>` : ""}`;
+}
+
+// ---------- Heba → Omar: kisses and notes ----------
+async function loadSent(force) {
+  if (!force && Date.now() - sentAt < 5000) return;
+  sentAt = Date.now();
+  try {
+    const list = await rpcCall("heba_sent", { p_device: deviceId });
+    if (Array.isArray(list)) {
+      const changed = JSON.stringify(list) !== JSON.stringify(sent);
+      sent = list; store.set("heba.sent", list);
+      if (changed && tab === "today" && $("#sheet").hidden) { const el = $("#sendStatus"); if (el) el.innerHTML = sendStatus(); }
+    }
+  } catch { /* offline */ }
+}
+function sendStatus() {
+  if (kissPending) return `😘 × ${kissPending}… sending`;
+  const last = sent[0];
+  if (!last) return "Kisses and notes land on Omar's page 💕";
+  const what = last.kind === "kiss" ? `${last.count > 1 ? `${last.count} kisses` : "A kiss"} 😘` : "Your note ✍️";
+  return `${what} · ${timeFmt(last.at)} · ${last.seen ? "<b>Omar saw it ✓</b>" : "on its way to Omar 💌"}`;
+}
+function sendCard() {
+  return `<section class="card send-card"><div class="card-head"><h2>💌 Send Omar something</h2></div>
+    <div class="send-row">
+      <button class="send-btn kiss" data-act="kiss" aria-label="Send Omar a kiss"><span class="send-e">😘</span><span>Kiss</span><i class="kiss-count" id="kissCount" hidden></i></button>
+      <button class="send-btn note" data-act="sendNote" aria-label="Write Omar a note"><span class="send-e">✍️</span><span>Write a note</span></button>
+    </div>
+    <p class="muted tiny send-status" id="sendStatus">${sendStatus()}</p></section>`;
+}
+function kissFly(btn) {
+  const r = btn.getBoundingClientRect(), fx = $("#fx");
+  for (let i = 0; i < 3; i++) {
+    const s = document.createElement("span");
+    s.className = "kiss-fly"; s.textContent = ["💋", "😘", "💕"][i];
+    s.style.left = `${r.left + r.width / 2 + (Math.random() - 0.5) * 40}px`;
+    s.style.top = `${r.top + 10}px`;
+    s.style.setProperty("--dx", `${(Math.random() - 0.5) * 90}px`);
+    s.style.animationDelay = `${i * 0.06}s`;
+    fx.appendChild(s);
+    setTimeout(() => s.remove(), 1300);
+  }
+}
+// taps in a row become one "× 5 kisses" send
+function tapKiss(btn) {
+  kissPending++;
+  kissFly(btn);
+  play("pop");
+  const c = $("#kissCount");
+  if (c) { c.hidden = false; c.textContent = `×${kissPending}`; c.classList.remove("bump"); void c.offsetWidth; c.classList.add("bump"); }
+  const st = $("#sendStatus"); if (st) st.innerHTML = sendStatus();
+  clearTimeout(kissTimer);
+  kissTimer = setTimeout(sendKisses, 1400);
+}
+async function sendKisses() {
+  const n = Math.min(99, kissPending);
+  if (!n) return;
+  kissPending = 0;
+  try {
+    await rpcCall("heba_send", { p_device: deviceId, p_kind: "kiss", p_text: null, p_count: n });
+    sent.unshift({ kind: "kiss", count: n, at: new Date().toISOString(), seen: null });
+    toast(n > 1 ? `${n} kisses sent to Omar 😘💕` : "Kiss sent to Omar 😘💕", 2400);
+    beeEvent("sent", { kind: "kiss", count: n });
+    loadSent(true);
+  } catch { kissPending += n; toast("Couldn't send, try again in a bit 🥺"); }
+  const c = $("#kissCount"); if (c) c.hidden = true;
+  const st = $("#sendStatus"); if (st) st.innerHTML = sendStatus();
+}
+const NOTE_IDEAS = ["I miss you 🥺", "Call me? 📞", "I ate! 😋", "Thinking of you 💭", "Proud of you 💕", "Good night 🌙", "Good morning ☀️", "I love you 💖"];
+function openSendNote() {
+  openSheet({
+    emoji: "✍️",
+    title: "A note for Omar",
+    text: "It lands on his page 💌",
+    buttons: [
+      { html: `<div class="send-note">
+        <textarea id="sendNoteIn" maxlength="500" rows="4" dir="auto" placeholder="Write anything…"></textarea>
+        <div class="send-ideas">${NOTE_IDEAS.map((t) => `<button class="chip" data-idea="${esc(t)}">${esc(t)}</button>`).join("")}</div></div>`,
+        onClick: (e) => {
+          const c = e.target.closest("[data-idea]");
+          if (c) { const ta = $("#sendNoteIn"); ta.value = (ta.value.trim() ? ta.value.trim() + " " : "") + c.dataset.idea; ta.focus(); }
+          return false;
+        } },
+      { label: "Send to Omar 💌", onClick: () => {
+        const ta = $("#sendNoteIn"), text = ta ? ta.value.trim() : "";
+        if (!text) { toast("Write something first 💌"); return false; }
+        sendNote(text);
+      } },
+      { label: "Cancel", cls: "link-btn" },
+    ],
+  });
+  setTimeout(() => { const ta = $("#sendNoteIn"); if (ta) ta.focus(); }, 350);
+}
+async function sendNote(text) {
+  try {
+    await rpcCall("heba_send", { p_device: deviceId, p_kind: "note", p_text: text, p_count: 1 });
+    sent.unshift({ kind: "note", text, count: 1, at: new Date().toISOString(), seen: null });
+    hearts(["💌", "💕", "💖"], 12);
+    toast("Note sent to Omar 💌", 2400);
+    beeEvent("sent", { kind: "note" });
+    loadSent(true);
+    if (tab === "today" && $("#sheet").hidden) { const st = $("#sendStatus"); if (st) st.innerHTML = sendStatus(); }
+  } catch { toast("Couldn't send it, try again in a bit 🥺", 3000); openSendNote(); const ta = $("#sendNoteIn"); if (ta) ta.value = text; }
 }
 
 function medsCard() {
@@ -820,6 +926,7 @@ function viewToday() {
     <div class="date">${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}${wxChip()}</div>
   </header>
   ${noteCard()}
+  ${sendCard()}
   ${banner}
   ${moodCard()}
   ${waterCard()}
@@ -968,6 +1075,7 @@ function render(opts = {}) {
     }
   }
   if (S && !couponsAt) { couponsAt = 1; setTimeout(() => loadCoupons(true), 1500); }
+  if (S && !sentAt) { sentAt = 1; setTimeout(() => loadSent(true), 1800); }
   if (!S) {
     $("#view").innerHTML = `<header class="hello"><div class="when">${greeting()}</div><h1><span class="nick">${esc(cap(nick))}</span> 💕</h1><div class="date">Getting your day ready… 🌸</div></header>`;
     return;
@@ -1090,6 +1198,8 @@ document.addEventListener("click", (e) => {
   else if (act === "sticker") { const st = (S.stickers || []).find((x) => x.id === Number(t.dataset.id)); if (st) openStickerSheet(st, false); }
   else if (act === "ach") openAchSheet(t.dataset.kind);
   else if (act === "wx") openWeatherSheet();
+  else if (act === "kiss") tapKiss(t);
+  else if (act === "sendNote") openSendNote();
   else if (act === "coupon") { const c = (coupons || []).find((x) => x.id === Number(t.dataset.id)); if (c) openCouponSheet(c, false); }
   else if (act === "omarNotes") openOmarNotes();
   else if (act === "moodChange") log("mood", { mood: "" });
@@ -1566,4 +1676,4 @@ setInterval(() => {
   if (pill && S && tab === "today") { const np = nextPrayer(); pill.textContent = `${np.p} ${untilText(np.t - Date.now())}`; }
 }, 30000);
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S) loadCoupons(true); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S) { loadCoupons(true); loadSent(true); } });
