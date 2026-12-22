@@ -1,5 +1,5 @@
 /* Bumble Bee 🐝 service worker: offline shell + reminders */
-const CACHE = "heba-v16";
+const CACHE = "heba-v17";
 const ASSETS = [
   "./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
@@ -25,7 +25,8 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // "no-cache" = always ask GitHub if the file changed (cheap), so updates show up right away
+    fetch(e.request, { cache: "no-cache" })
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return res;
