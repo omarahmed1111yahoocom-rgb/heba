@@ -39,6 +39,7 @@ let cpEdit = null; // { id|null, emoji, title, details, unlock } while Omar writ
 let cpDel = null; // coupon id waiting for a second tap to delete
 let goalTimer = null;
 let INB = null; // kisses and notes from Heba
+let inbErr = false;
 let inbNew = new Set(); // ids that were new when this page opened
 const openCats = new Set();
 const ACH = window.BBAchievements;
@@ -117,7 +118,8 @@ function couponEditor(c) {
   </div>`;
 }
 function inboxCard() {
-  if (!INB || !INB.length) return "";
+  if (!INB || !INB.length) return `<section class="card inb-card"><div class="card-head"><h2>💌 From Heba</h2></div>
+    <p class="muted" style="margin:0">${INB ? "Nothing yet. Her kisses 😘, notes ✍️ and stickers 🌟 will show up here." : inbErr ? "Couldn't load this, check your internet 🥺" : "Loading… 🐝"}</p></section>`;
   const today = new Date().toDateString();
   const kissesToday = INB.filter((x) => x.kind === "kiss" && new Date(x.at).toDateString() === today).reduce((n, x) => n + x.count, 0);
   const rows = INB.slice(0, 15).map((x) => {
@@ -146,7 +148,7 @@ async function loadInbox(first) {
       toast([kisses ? `${kisses} kiss${kisses === 1 ? "" : "es"} 😘` : "", notes ? `${notes} note${notes === 1 ? "" : "s"} ✍️` : "", stks ? `${stks} sticker${stks === 1 ? "" : "s"} 🌟` : ""].filter(Boolean).join(" and ") + " from Heba 💕", 3600);
       setTimeout(() => rpc("omar_inbox_seen", {}).catch(() => {}), 2500);
     }
-  } catch { /* keep the last list */ }
+  } catch { inbErr = true; if (!INB && D && !editing && !cpEdit) render(); /* otherwise keep the last list */ }
 }
 function kissRain(n) {
   const fx = $("#fx");
@@ -558,6 +560,8 @@ document.addEventListener("click", async (e) => {
 });
 
 if (window.BBWeather) BBWeather.onChange(() => { const a = document.activeElement; if (D && !editing && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) render(); });
+// the service worker always asks for the newest files, so updates show up as soon as this page is reopened
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 load();
 setInterval(() => { const a = document.activeElement; if (document.visibilityState === "visible" && !editing && !cpEdit && !(a && ["noteIn", "stk1", "stk2"].includes(a.id))) load(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
