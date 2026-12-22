@@ -123,6 +123,7 @@ function inboxCard() {
   const rows = INB.slice(0, 15).map((x) => {
     const when = `${new Date(x.at).toDateString() === today ? "" : shortDate(x.at) + " · "}${new Date(x.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
     const nw = inbNew.has(x.id) ? ` <span class="new-badge">NEW</span>` : "";
+    if (x.kind === "sticker") return `<div class="inb-row"><span class="inb-e">🌟</span><span class="inb-t"><b>She made you a sticker</b>${nw}<span class="inb-stk">${STK.svg({ shape: x.shape, line1: x.text, line2: x.line2 || "" })}</span><small>${when}</small></span></div>`;
     return x.kind === "kiss"
       ? `<div class="inb-row kiss"><span class="inb-e">😘</span><span class="inb-t"><b>${x.count > 1 ? `${x.count} kisses` : "A kiss"}</b>${nw}<small>${when}</small></span></div>`
       : `<div class="inb-row note"><span class="inb-e">✍️</span><span class="inb-t"><span class="inb-note" dir="auto">${esc(x.text)}</span>${nw}<small>${when}</small></span></div>`;
@@ -141,7 +142,8 @@ async function loadInbox(first) {
       const kisses = fresh.filter((x) => x.kind === "kiss").reduce((n, x) => n + x.count, 0);
       kissRain(Math.min(40, 8 + kisses * 2));
       const notes = fresh.filter((x) => x.kind === "note").length;
-      toast([kisses ? `${kisses} kiss${kisses === 1 ? "" : "es"} 😘` : "", notes ? `${notes} note${notes === 1 ? "" : "s"} ✍️` : ""].filter(Boolean).join(" and ") + " from Heba 💕", 3600);
+      const stks = fresh.filter((x) => x.kind === "sticker").length;
+      toast([kisses ? `${kisses} kiss${kisses === 1 ? "" : "es"} 😘` : "", notes ? `${notes} note${notes === 1 ? "" : "s"} ✍️` : "", stks ? `${stks} sticker${stks === 1 ? "" : "s"} 🌟` : ""].filter(Boolean).join(" and ") + " from Heba 💕", 3600);
       setTimeout(() => rpc("omar_inbox_seen", {}).catch(() => {}), 2500);
     }
   } catch { /* keep the last list */ }

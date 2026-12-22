@@ -779,14 +779,15 @@ function sendStatus() {
   if (kissPending) return `😘 × ${kissPending}… sending`;
   const last = sent[0];
   if (!last) return "Kisses and notes land on Omar's page 💕";
-  const what = last.kind === "kiss" ? `${last.count > 1 ? `${last.count} kisses` : "A kiss"} 😘` : "Your note ✍️";
+  const what = last.kind === "sticker" ? "Your sticker 🌟" : last.kind === "kiss" ? `${last.count > 1 ? `${last.count} kisses` : "A kiss"} 😘` : "Your note ✍️";
   return `${what} · ${timeFmt(last.at)} · ${last.seen ? "<b>Omar saw it ✓</b>" : "on its way to Omar 💌"}`;
 }
 function sendCard() {
   return `<section class="card send-card"><div class="card-head"><h2>💌 Send Omar something</h2></div>
     <div class="send-row">
       <button class="send-btn kiss" data-act="kiss" aria-label="Send Omar a kiss"><span class="send-e">😘</span><span>Kiss</span><i class="kiss-count" id="kissCount" hidden></i></button>
-      <button class="send-btn note" data-act="sendNote" aria-label="Write Omar a note"><span class="send-e">✍️</span><span>Write a note</span></button>
+      <button class="send-btn note" data-act="sendNote" aria-label="Write Omar a note"><span class="send-e">✍️</span><span>Note</span></button>
+      <button class="send-btn stick" data-act="makeSticker" aria-label="Make Omar a sticker"><span class="send-e">🌟</span><span>Sticker</span></button>
     </div>
     <p class="muted tiny send-status" id="sendStatus">${sendStatus()}</p></section>`;
 }
@@ -827,6 +828,57 @@ async function sendKisses() {
   } catch { kissPending += n; toast("Couldn't send, try again in a bit 🥺"); }
   const c = $("#kissCount"); if (c) c.hidden = true;
   const st = $("#sendStatus"); if (st) st.innerHTML = sendStatus();
+}
+// her own sticker maker (what she typed stays if she closes it or the send fails)
+const MK_PAIRS = [["وحشتني", "يا حبيبي"], ["بحبك", "يا عمري"], ["صباح الخير", "يا قلبي"], ["تصبح على خير", "يا قمر"], ["فخورة بيك", "يا بطل"], ["شطور", "يا عمر"], ["كلمني", "وحشني صوتك"], ["شكراً", "يا حبيبي"]];
+const mk = { shape: "heart", line1: "وحشتني", line2: "يا حبيبي" };
+let mkBusy = false;
+function openStickerMaker() {
+  const draw = () => { const p = $("#mkPreview"); if (p) p.innerHTML = STK.svg(mk); };
+  openSheet({
+    emoji: "",
+    title: "Make Omar a sticker 🌟",
+    text: "",
+    buttons: [
+      { html: `<div class="mk"><div id="mkPreview">${STK.svg(mk)}</div>
+        <div class="mk-shapes">${Object.keys(STK.SHAPES).map((k) => `<button data-mk-shape="${k}" class="${mk.shape === k ? "sel" : ""}" aria-label="${esc(STK.SHAPES[k].label)}">${STK.svg({ shape: k, line1: "", line2: "" })}</button>`).join("")}</div>
+        <input class="sheet-input" id="mk1" dir="auto" maxlength="24" value="${esc(mk.line1)}" placeholder="الكلمة الكبيرة" aria-label="Big words">
+        <input class="sheet-input" id="mk2" dir="auto" maxlength="24" value="${esc(mk.line2)}" placeholder="يا عمر" aria-label="Small words">
+        <div class="mk-ideas">${MK_PAIRS.map((p, i) => `<button class="chip" data-mk-pair="${i}">${esc(p.join(" "))}</button>`).join("")}</div></div>`,
+        onClick: (e) => {
+          const sh = e.target.closest("[data-mk-shape]"), pr = e.target.closest("[data-mk-pair]");
+          if (sh) {
+            mk.shape = sh.dataset.mkShape;
+            document.querySelectorAll("[data-mk-shape]").forEach((b) => b.classList.toggle("sel", b === sh));
+            play("pop"); draw();
+          } else if (pr) {
+            [mk.line1, mk.line2] = MK_PAIRS[Number(pr.dataset.mkPair)];
+            $("#mk1").value = mk.line1; $("#mk2").value = mk.line2; draw();
+          }
+          return false;
+        } },
+      { label: "Send to Omar 💌", onClick: () => {
+        if (!mk.line1.trim()) { toast("Write a word on it first 🌟"); return false; }
+        sendMySticker();
+      } },
+      { label: "Cancel", cls: "link-btn" },
+    ],
+  });
+  for (const [id, key] of [["#mk1", "line1"], ["#mk2", "line2"]]) $(id).addEventListener("input", (e) => { mk[key] = e.target.value; draw(); });
+}
+async function sendMySticker() {
+  if (mkBusy) return;
+  mkBusy = true;
+  const st = { ...mk };
+  try {
+    await rpcCall("heba_send_sticker", { p_device: deviceId, p_shape: st.shape, p_line1: st.line1, p_line2: st.line2 });
+    sent.unshift({ kind: "sticker", text: st.line1, line2: st.line2, shape: st.shape, count: 1, at: new Date().toISOString(), seen: null });
+    hearts(["🌟", "💌", "💕"], 12);
+    toast("Sticker sent to Omar 🌟💌", 2400);
+    beeEvent("sent", { kind: "sticker" });
+    loadSent(true);
+    const el = $("#sendStatus"); if (el) el.innerHTML = sendStatus();
+  } catch { toast("Couldn't send it, your sticker is saved, try again 🥺", 3200); } finally { mkBusy = false; }
 }
 const NOTE_IDEAS = ["I miss you 🥺", "Call me? 📞", "I ate! 😋", "Thinking of you 💭", "Proud of you 💕", "Good night 🌙", "Good morning ☀️", "I love you 💖"];
 function openSendNote() {
@@ -1200,6 +1252,7 @@ document.addEventListener("click", (e) => {
   else if (act === "wx") openWeatherSheet();
   else if (act === "kiss") tapKiss(t);
   else if (act === "sendNote") openSendNote();
+  else if (act === "makeSticker") openStickerMaker();
   else if (act === "coupon") { const c = (coupons || []).find((x) => x.id === Number(t.dataset.id)); if (c) openCouponSheet(c, false); }
   else if (act === "omarNotes") openOmarNotes();
   else if (act === "moodChange") log("mood", { mood: "" });

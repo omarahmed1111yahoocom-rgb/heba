@@ -378,3 +378,17 @@ button.chip { border: 0; }
 .note-reply { display: block; margin: 8px 0 0 auto; padding: 6px 14px; border-radius: 999px; background: #fff; color: var(--pink); font-weight: 800; font-size: 14px; box-shadow: 0 2px 8px rgba(255,111,156,.2); }
 .send-note textarea { width: 100%; box-sizing: border-box; border: 2px dashed #ffc6da; border-radius: 16px; padding: 12px; font: inherit; font-size: 17px; background: #fff7fb; color: var(--ink); resize: none; outline: none; }
 .send-ideas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; justify-content: center; }
+
+/* her sticker maker */
+.sheet-card { max-height: 94vh; max-height: 94dvh; overflow-y: auto; }
+.send-btn.stick { background: linear-gradient(135deg, #fff3cf, #ffe6a6); }
+.mk { min-width: 0; }
+#mkPreview svg { width: 150px; height: auto; display: block; margin: -8px auto 6px; }
+.mk-shapes { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 58px); grid-auto-columns: 58px; gap: 4px; overflow-x: auto; margin-bottom: 10px; padding: 2px; -webkit-overflow-scrolling: touch; }
+.mk-shapes button { border-radius: 14px; padding: 2px; }
+.mk-shapes button.sel { background: #fff0f6; box-shadow: inset 0 0 0 2px var(--pink); }
+.mk-shapes svg { width: 100%; height: auto; display: block; }
+.mk .sheet-input { text-align: center; margin-bottom: 8px; padding: 11px; }
+.mk-ideas { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.mk-ideas .chip { flex: none; white-space: nowrap; }
+.sheet-btns > div { min-width: 0; }

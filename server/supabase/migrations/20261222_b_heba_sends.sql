@@ -12,4 +12,4 @@ create table if not exists public.heba_sends (
 alter table public.heba_sends enable row level security;
 create index if not exists heba_sends_device_created on public.heba_sends (device_id, created_at desc);
 -- functions: heba_send(device, kind, text, count), heba_sent(device), omar_inbox(key), omar_inbox_seen(key)
--- (see the live database for their bodies; all key- or device-checked, visitors can call only these four)
+-- (bodies are in 20261222_c_heba_send_functions.sql)
